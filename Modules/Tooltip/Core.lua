@@ -38,6 +38,9 @@ function Module:OnEnable()
 	if self.SetupIcons then
 		self:SetupIcons()
 	end
+	if self.SetupItemStats then
+		self:SetupItemStats()
+	end
 	if self.SetupMountSource then
 		self:SetupMountSource()
 	end

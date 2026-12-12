@@ -568,9 +568,9 @@ function Module:LayoutContainer(f)
 
 	-- Size the window to the content, with a sane minimum width.
 	local contentH = -y - topBand + GROUP_GAP
-	-- The inventory window carries the search box and up to five toolbar buttons
-	-- across its top band, which need about 310 units between them.
-	local minRow = f:GetName() == "KKUI_BagFrame" and 310 or 160
+	-- The inventory window carries the search box and up to seven toolbar buttons
+	-- across its top band, which need about 340 units between them.
+	local minRow = f:GetName() == "KKUI_BagFrame" and 340 or 190
 	f:SetWidth(max(rowWidth, minRow) + MARGIN * 2)
 	f:SetHeight(topBand + contentH + BOTTOM_BAND)
 
@@ -736,18 +736,45 @@ local function SearchText(info)
 	end
 	return parts
 end
+-- The plain text part of the search language (Search.lua) matches against this.
+Module.SearchText = SearchText
 
--- Dim buttons that do not match the search text. An empty search clears it.
+-- Quest items no quest still needs sit half faded while nothing is searched.
+local DONE_ALPHA = 0.5
+
+-- Dim buttons that do not match the search. An empty search clears it. Without
+-- Search.lua the box falls back to a plain substring of the same haystack.
 function Module:ApplySearch(f, text)
-	text = (text or ""):lower()
+	local Search = self.Search
+	local query, plain
+	if Search then
+		query = Search.Parse(text)
+	else
+		plain = (text or ""):lower()
+		if plain == "" then
+			plain = nil
+		end
+	end
+	local fadeDone = not query and not plain and self.ShouldFadeQuestDone and self:ShouldFadeQuestDone()
 	for i = 1, (f.poolUsed or 0) do
 		local button = f.pool[i]
-		local match = true
-		if text ~= "" then
-			local info = C_Container.GetContainerItemInfo(button:GetBagID(), button:GetID())
-			match = info and SearchText(info):find(text, 1, true) and true or false
+		local alpha = 1
+		if query or plain or fadeDone then
+			local bag, slot = button:GetBagID(), button:GetID()
+			local info = C_Container.GetContainerItemInfo(bag, slot)
+			if query then
+				alpha = (info and Search.Match(query, Search.Facts(bag, slot, info))) and 1 or 0.25
+			elseif plain then
+				alpha = (info and SearchText(info):find(plain, 1, true)) and 1 or 0.25
+			elseif info and self:IsQuestItemDone(bag, slot, info) then
+				alpha = DONE_ALPHA
+			end
 		end
-		button:SetAlpha(match and 1 or 0.25)
+		button:SetAlpha(alpha)
+	end
+	-- The send button counts what the inventory search picks out.
+	if f == self.BagFrame and self.UpdateSendButton then
+		self:UpdateSendButton()
 	end
 end
 
@@ -850,7 +877,17 @@ function Module:CreateContainer(name, title, bags, perRow)
 			Module:ToggleBagStrip(f, C.Bags.ShowBagBar)
 		end
 	end, "INV_Misc_Bag_08")
-	bagToggle:SetPoint("RIGHT", sort, "LEFT", -6, 0)
+	-- Combine partial stacks, beside the sort it complements (Stack.lua).
+	local toolbarAnchor = sort
+	if Module.MergeContainer then
+		local stack = IconButton("Stack", nil, 132889, L["Combine Partial Stacks"], function()
+			Module:MergeContainer(f)
+		end, "INV_Fabric_Linen_01")
+		stack:SetPoint("RIGHT", sort, "LEFT", -6, 0)
+		f.StackButton = stack
+		toolbarAnchor = stack
+	end
+	bagToggle:SetPoint("RIGHT", toolbarAnchor, "LEFT", -6, 0)
 	f.BagToggle = bagToggle
 
 	-- Category group manager and delete-cheapest, main bag window only.
@@ -1043,6 +1080,9 @@ function Module:UpdateAll()
 		self:LayoutContainer(self.BankFrame)
 	end
 	self:UpdateSellButton(self.BagFrame)
+	if self.UpdateSendButton then
+		self:UpdateSendButton()
+	end
 	-- The sections panel shows live counts and the current tree.
 	if self.Manager and self.Manager:IsShown() then
 		self:RefreshManager()
@@ -1103,7 +1143,8 @@ function Module:UpdateSellButton(f)
 		return
 	end
 	local value = merchantOpen and self:GetJunkValue() or 0
-	if value <= 0 then
+	-- The send button takes this spot while a search picks out items to sell.
+	if value <= 0 or (f.SendButton and f.SendButton:IsShown()) then
 		f.SellButton:Hide()
 		return
 	end
@@ -1486,6 +1527,9 @@ function Module:OnEnable()
 		-- Sorting and the bag strip mean nothing for a keyring.
 		keyring.Sort:Hide()
 		keyring.BagToggle:Hide()
+		if keyring.StackButton then
+			keyring.StackButton:Hide()
+		end
 		-- Its close button closes just this window, not the inventory beside it.
 		local close = _G["KKUI_KeyringFrameClose"]
 		if close then
@@ -1513,6 +1557,18 @@ function Module:OnEnable()
 
 	if self.SetupBank then
 		self:SetupBank()
+	end
+
+	-- Search matches to trade, mail, a merchant or the bank, partial stack merging,
+	-- and the quest items no quest still needs (Transfer, Stack, QuestDone.lua).
+	if self.SetupTransfer then
+		self:SetupTransfer()
+	end
+	if self.SetupStack then
+		self:SetupStack()
+	end
+	if self.SetupQuestDone then
+		self:SetupQuestDone()
 	end
 
 	self:HookBlizzard()

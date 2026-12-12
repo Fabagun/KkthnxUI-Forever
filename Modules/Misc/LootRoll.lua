@@ -16,6 +16,20 @@
 		Rolling calls RollOnLoot, the same call the game's buttons make. A row
 		stays up until the game cancels the roll, so declining the bind on pickup
 		confirm leaves the roll open, as it does on the stock frames.
+
+		The group's side of each roll (Roll Results): who picked Need, Greed,
+		Transmog, Disenchant or Pass, as a count on each button and the names,
+		class coloured with their roll numbers, in the button's tooltip, then the
+		winner where the BoP tag sits. Two sources, both event driven and read
+		only while a row is up:
+			- the game's loot chat lines (CHAT_MSG_LOOT). Their patterns are built
+			  from the client's own LOOT_ROLL_* strings, so every language reads
+			  the same way, positional (%2$s) forms included.
+			- the Loot History (LOOT_HISTORY_UPDATE_DROP, C_LootHistory), which
+			  lists every player's pick, roll and the winner for a drop.
+		The game cancels your roll once you have picked, while the others are
+		still choosing. With results on, the row then stays, its buttons shut,
+		until the winner is known or its time has run out.
 -----------------------------------------------------------------------------]]
 
 local K, C, L = KkthnxUI[1], KkthnxUI[2], KkthnxUI[3]
@@ -24,16 +38,24 @@ local Module = K:NewModule("LootRoll")
 
 local _G = _G
 local ipairs = ipairs
+local max = math.max
 local next = next
 local select = select
+local sort = table.sort
 local tonumber = tonumber
 local tostring = tostring
+local type = type
 local tconcat = table.concat
 local tinsert = table.insert
 local tremove = table.remove
 
 local CreateFrame = CreateFrame
 local EnumerateFrames = EnumerateFrames
+local GetNumGroupMembers = GetNumGroupMembers
+local GetTime = GetTime
+local IsInRaid = IsInRaid
+local UnitClass = UnitClass
+local UnitName = UnitName
 local GetInventoryItemLink = GetInventoryItemLink
 local C_Timer = C_Timer
 local GameTooltip = GameTooltip
@@ -53,6 +75,8 @@ local GetItemInfo = C_Item.GetItemInfo
 local IsEquippableItem = C_Item.IsEquippableItem
 local Item = Item
 local C_Loot = C_Loot
+local C_LootHistory = C_LootHistory
+local C_EventUtils = C_EventUtils
 
 local IsSecret = K.IsSecret
 
@@ -73,9 +97,16 @@ local BUTTON_ART = {
 -- How often a row redraws its timer. The fill only needs to look smooth.
 local TIMER_STEP = 0.05
 
+-- With results on: seconds a row stays up once its winner shows, after your
+-- own roll is over, and seconds past its timer a row waits for a result that
+-- never comes (lines the client does not send, or a group that broke up).
+local RESULT_HOLD = 5
+local RESULT_WAIT = 10
+
 local anchor
 local rows = {} -- active rows in display order
 local pool = {} -- hidden rows ready for reuse
+local nextSerial = 0 -- tells a reused row from the roll a timer was set for
 
 local function QualityColor(quality)
 	if quality and not IsSecret(quality) and GetItemQualityColor then
@@ -86,6 +117,460 @@ local function QualityColor(quality)
 	end
 	return 1, 1, 1
 end
+
+-- ---------------------------------------------------------------------------
+-- Roll results: what the group picked (pure, exposed on the module for tests)
+-- ---------------------------------------------------------------------------
+
+-- Choices a button counts. Greed and Transmog share one: each player gets one
+-- or the other from the game, by whether they know the appearance, so a row's
+-- Greed button also counts the group's Transmog picks and the other way round.
+local BUTTON_CHOICES = {
+	[NEED] = { need = true },
+	[GREED] = { greed = true, transmog = true },
+	[TRANSMOG] = { greed = true, transmog = true },
+	[DISENCHANT] = { disenchant = true },
+	[PASS] = { pass = true },
+}
+
+local CHOICE_LABEL = {
+	need = _G.NEED,
+	greed = _G.GREED,
+	transmog = _G.TRANSMOGRIFICATION,
+	disenchant = _G.ROLL_DISENCHANT,
+	pass = _G.PASS,
+}
+
+-- The client's loot roll chat strings. What a line means is read from the
+-- string's name: ROLLED_ lines carry a roll number, WON lines a winner,
+-- ALL_PASSED ends the roll, the rest are picks; _SELF and YOU_ lines are about
+-- you. A string this client does not have is skipped.
+local CHAT_STRINGS = {
+	"LOOT_ROLL_NEED",
+	"LOOT_ROLL_NEED_SELF",
+	"LOOT_ROLL_GREED",
+	"LOOT_ROLL_GREED_SELF",
+	"LOOT_ROLL_DISENCHANT",
+	"LOOT_ROLL_DISENCHANT_SELF",
+	"LOOT_ROLL_TRANSMOG",
+	"LOOT_ROLL_TRANSMOG_SELF",
+	"LOOT_ROLL_PASSED",
+	"LOOT_ROLL_PASSED_SELF",
+	"LOOT_ROLL_PASSED_AUTO",
+	"LOOT_ROLL_PASSED_AUTO_FEMALE",
+	"LOOT_ROLL_PASSED_SELF_AUTO",
+	"LOOT_ROLL_ROLLED_NEED",
+	"LOOT_ROLL_ROLLED_NEED_ROLE_BONUS",
+	"LOOT_ROLL_ROLLED_GREED",
+	"LOOT_ROLL_ROLLED_DE",
+	"LOOT_ROLL_ROLLED_TRANSMOG",
+	"LOOT_ROLL_WON",
+	"LOOT_ROLL_YOU_WON",
+	"LOOT_ROLL_WON_NO_SPAM_NEED",
+	"LOOT_ROLL_WON_NO_SPAM_GREED",
+	"LOOT_ROLL_WON_NO_SPAM_DE",
+	"LOOT_ROLL_WON_NO_SPAM_TRANSMOG",
+	"LOOT_ROLL_YOU_WON_NO_SPAM_NEED",
+	"LOOT_ROLL_YOU_WON_NO_SPAM_GREED",
+	"LOOT_ROLL_YOU_WON_NO_SPAM_DE",
+	"LOOT_ROLL_YOU_WON_NO_SPAM_TRANSMOG",
+	"LOOT_ROLL_ALL_PASSED",
+}
+
+local function Classify(key)
+	local kind = "pick"
+	if key:find("ALL_PASSED", 1, true) then
+		kind = "allpassed"
+	elseif key:find("_WON", 1, true) then
+		kind = "won"
+	elseif key:find("_ROLLED_", 1, true) then
+		kind = "roll"
+	end
+	local choice
+	if kind ~= "allpassed" then
+		if key:find("NEED", 1, true) then
+			choice = "need"
+		elseif key:find("GREED", 1, true) then
+			choice = "greed"
+		elseif key:find("TRANSMOG", 1, true) then
+			choice = "transmog"
+		elseif key:find("DISENCHANT", 1, true) or key:find("_DE$") then
+			choice = "disenchant"
+		elseif key:find("PASSED", 1, true) then
+			choice = "pass"
+		end
+	end
+	local mine = key:find("_SELF", 1, true) or key:find("YOU_", 1, true)
+	return kind, choice, mine and true or false
+end
+
+-- A format string ("%s has selected Need for: %s") as an anchored Lua pattern.
+-- slots[n] says what the n-th capture is: its argument number, so a language
+-- that reorders them (%2$s) still reads right, and whether it is a number. A
+-- hyperlink inside the format (the Loot History link at the start of most of
+-- these) matches any link and captures nothing. Also returns how much literal
+-- text the format has, to try the most specific forms first.
+function Module.CompileFormat(fmt)
+	if type(fmt) ~= "string" or IsSecret(fmt) or fmt == "" then
+		return nil
+	end
+	local out, slots = { "^" }, {}
+	local pos, len, nextArg, literal = 1, #fmt, 1, 0
+	while pos <= len do
+		local c = fmt:sub(pos, pos)
+		if fmt:sub(pos, pos + 1) == "|H" then
+			local textStart = fmt:find("|h", pos + 2, true)
+			local stop = textStart and fmt:find("|h", textStart + 2, true)
+			if not stop then
+				return nil
+			end
+			-- Its unnumbered holes still use up argument numbers.
+			for spec in fmt:sub(pos, stop + 1):gmatch("%%(%d*%$?)[sd]") do
+				if not spec:find("$", 1, true) then
+					nextArg = nextArg + 1
+				end
+			end
+			out[#out + 1] = "|H.-|h.-|h"
+			pos = stop + 2
+		elseif c == "%" then
+			local digits, dollar, conv = fmt:match("^%%(%d*)(%$?)([sd%%])", pos)
+			if not conv then
+				return nil
+			end
+			if conv == "%" then
+				out[#out + 1] = "%%"
+				literal = literal + 1
+			else
+				local arg
+				if dollar == "$" and digits ~= "" then
+					arg = tonumber(digits)
+				else
+					arg = nextArg
+					nextArg = nextArg + 1
+				end
+				out[#out + 1] = conv == "d" and "(%d+)" or "(.-)"
+				slots[#slots + 1] = { arg = arg, number = conv == "d" }
+			end
+			pos = pos + 2 + #digits + #dollar
+		else
+			out[#out + 1] = c:gsub("[%^%$%(%)%%%.%[%]%*%+%-%?]", "%%%0")
+			literal = literal + 1
+			pos = pos + 1
+		end
+	end
+	out[#out + 1] = "$"
+	return tconcat(out), slots, literal
+end
+
+local matchers
+
+-- Build (or rebuild) the line readers from the client's strings.
+function Module.BuildMatchers()
+	local list = {}
+	for _, key in ipairs(CHAT_STRINGS) do
+		local pattern, slots, literal = Module.CompileFormat(_G[key])
+		if pattern then
+			local kind, choice, mine = Classify(key)
+			list[#list + 1] = { key = key, pattern = pattern, slots = slots, literal = literal, kind = kind, choice = choice, mine = mine }
+		end
+	end
+	-- Longest literal text first, so "You won: x" is not read as "%s won: x"
+	-- by a player called You, nor an automatic pass as a plain one.
+	sort(list, function(a, b)
+		if a.literal ~= b.literal then
+			return a.literal > b.literal
+		end
+		return a.key < b.key
+	end)
+	matchers = list
+	return list
+end
+
+-- One loot chat line, read: { kind, choice, name, link, roll }, or nil when it
+-- is not a roll line (or is secret). me is your own name, for the _SELF lines.
+-- The item is the capture holding a link, the roll the number with the lowest
+-- argument number, the player the other text.
+function Module.ParseLootLine(msg, me)
+	if IsSecret(msg) or type(msg) ~= "string" or not msg:find("|H", 1, true) then
+		return nil
+	end
+	for _, form in ipairs(matchers or Module.BuildMatchers()) do
+		local caps = { msg:match(form.pattern) }
+		if caps[1] then
+			local link, name, roll, nameArg, rollArg
+			for index, slot in ipairs(form.slots) do
+				local value = caps[index]
+				if slot.number then
+					if not rollArg or slot.arg < rollArg then
+						roll, rollArg = tonumber(value), slot.arg
+					end
+				elseif value:find("|H", 1, true) then
+					link = link or value
+				elseif not nameArg or slot.arg < nameArg then
+					name, nameArg = value, slot.arg
+				end
+			end
+			if form.mine then
+				name = me
+			end
+			local named = form.kind == "allpassed" or (type(name) == "string" and name ~= "" and not name:find("|", 1, true))
+			if link and named then
+				return { kind = form.kind, choice = form.choice, name = name, link = link, roll = roll }
+			end
+		end
+	end
+end
+
+-- Chat names carry a realm for players from another one, the history may not.
+local function ShortName(name)
+	return name:match("^([^%-]+)") or name
+end
+Module.ShortName = ShortName
+
+function Module.NewTally()
+	return { players = {}, order = {} }
+end
+
+local function Entry(tally, name)
+	local key = ShortName(name)
+	local entry = tally.players[key]
+	if not entry then
+		entry = { name = name, key = key }
+		tally.players[key] = entry
+		tally.order[#tally.order + 1] = key
+	end
+	return entry
+end
+
+-- Add a parsed chat line to a roll's tally.
+function Module.ApplyLine(tally, line)
+	if line.kind == "allpassed" then
+		tally.allPassed = true
+		return
+	end
+	local entry = Entry(tally, line.name)
+	if line.kind == "pick" then
+		entry.choice = line.choice
+	elseif line.kind == "roll" then
+		entry.roll = line.roll or entry.roll
+		entry.choice = entry.choice or line.choice
+	elseif line.kind == "won" then
+		tally.winner = entry.key
+		entry.roll = entry.roll or line.roll
+		entry.choice = entry.choice or line.choice
+	end
+end
+
+local historyChoices
+
+-- Enum.EncounterLootDropRollState to our choices. NoRoll is someone still
+-- choosing. The numbers are the documented ones, used if the enum is missing.
+local function HistoryChoices()
+	if not historyChoices then
+		local enum = _G.Enum and _G.Enum.EncounterLootDropRollState
+		local function value(name, default)
+			local v = type(enum) == "table" and rawget(enum, name)
+			return type(v) == "number" and v or default
+		end
+		historyChoices = {
+			[value("NeedMainSpec", 0)] = "need",
+			[value("NeedOffSpec", 1)] = "need",
+			[value("Transmog", 2)] = "transmog",
+			[value("Greed", 3)] = "greed",
+			[value("Pass", 5)] = "pass",
+		}
+	end
+	return historyChoices
+end
+
+local function Plain(value)
+	if IsSecret(value) then
+		return nil
+	end
+	return value
+end
+
+-- Add a Loot History record (C_LootHistory.GetSortedInfoForDrop) to a roll's
+-- tally. Secret fields are skipped. The history has no Disenchant state, so a
+-- Disenchant pick read from chat is not turned back into Greed.
+function Module.ApplyHistory(tally, info, me)
+	if type(info) ~= "table" or type(info.rollInfos) ~= "table" then
+		return false
+	end
+	local choices = HistoryChoices()
+	for _, rollInfo in ipairs(info.rollInfos) do
+		if type(rollInfo) == "table" then
+			local name = Plain(rollInfo.isSelf) == true and me or Plain(rollInfo.playerName)
+			if type(name) == "string" and name ~= "" then
+				local entry = Entry(tally, name)
+				local choice = choices[Plain(rollInfo.state) or -1]
+				if choice and not (choice == "greed" and entry.choice == "disenchant") then
+					entry.choice = choice
+				end
+				local roll = Plain(rollInfo.roll)
+				if type(roll) == "number" then
+					entry.roll = roll
+				end
+				local class = Plain(rollInfo.playerClass)
+				if type(class) == "string" and class ~= "" then
+					entry.class = class
+				end
+				if Plain(rollInfo.isWinner) == true then
+					tally.winner = entry.key
+				end
+			end
+		end
+	end
+	local winner = type(info.winner) == "table" and info.winner
+	if winner then
+		local name = Plain(winner.isSelf) == true and me or Plain(winner.playerName)
+		if type(name) == "string" and name ~= "" then
+			tally.winner = Entry(tally, name).key
+		end
+	end
+	if Plain(info.allPassed) == true then
+		tally.allPassed = true
+	end
+	return true
+end
+
+function Module.TallyCounts(tally)
+	local counts = {}
+	for _, key in ipairs(tally.order) do
+		local choice = tally.players[key].choice
+		if choice then
+			counts[choice] = (counts[choice] or 0) + 1
+		end
+	end
+	return counts
+end
+
+-- The players whose pick is in the set, highest roll first, then by name.
+function Module.TallyNames(tally, set)
+	local list = {}
+	for _, key in ipairs(tally.order) do
+		local entry = tally.players[key]
+		if entry.choice and set[entry.choice] then
+			list[#list + 1] = entry
+		end
+	end
+	sort(list, function(a, b)
+		local ra, rb = a.roll or -1, b.roll or -1
+		if ra ~= rb then
+			return ra > rb
+		end
+		return a.name < b.name
+	end)
+	return list
+end
+
+-- The winner's entry, "allpassed", or nil while the roll is open.
+function Module.TallyResult(tally)
+	if tally.winner then
+		return tally.players[tally.winner]
+	end
+	if tally.allPassed then
+		return "allpassed"
+	end
+end
+
+local function ItemID(link)
+	return type(link) == "string" and tonumber(link:match("item:(%-?%d+)")) or nil
+end
+
+-- The same item: the same link, or the same item id when the two links differ
+-- in their extra fields (level, spec), which the chat and the roll API can.
+function Module.SameItem(a, b)
+	if not (a and b) or IsSecret(a) or IsSecret(b) then
+		return false
+	end
+	if a == b then
+		return true
+	end
+	local id = ItemID(a)
+	return id ~= nil and id == ItemID(b)
+end
+
+-- Would this line tell the row something it does not know yet?
+local function IsNews(tally, line)
+	if line.kind == "won" or line.kind == "allpassed" then
+		return not (tally.winner or tally.allPassed)
+	end
+	local entry = tally.players[ShortName(line.name)]
+	if line.kind == "roll" then
+		return not (entry and entry.roll)
+	end
+	return not (entry and entry.choice)
+end
+
+-- The row a chat line is about. Nothing in a line ties it to a roll id, so
+-- with two copies of one item up, the oldest copy the line is news to takes it.
+function Module.FindRowForLine(list, line)
+	local first
+	for _, row in ipairs(list) do
+		if row.tally and not row.fake and Module.SameItem(row.link, line.link) then
+			first = first or row
+			if IsNews(row.tally, line) then
+				return row
+			end
+		end
+	end
+	return first
+end
+
+-- The row a Loot History drop is about. A drop is tied to the oldest row of
+-- its item not tied to another drop yet, and stays tied to it.
+function Module.FindRowForDrop(list, dropKey, link)
+	for _, row in ipairs(list) do
+		if row.dropKey == dropKey then
+			return row
+		end
+	end
+	for _, row in ipairs(list) do
+		if row.tally and not row.fake and not row.dropKey and Module.SameItem(row.link, link) then
+			row.dropKey = dropKey
+			return row
+		end
+	end
+end
+
+-- The class of a group member, for names that come from chat without one.
+local function GroupClass(name)
+	local short = ShortName(name)
+	local function Check(unit)
+		local unitName = UnitName(unit)
+		if unitName and not IsSecret(unitName) and unitName == short then
+			local _, class = UnitClass(unit)
+			if class and not IsSecret(class) then
+				return class
+			end
+		end
+	end
+	local found = Check("player")
+	if found then
+		return found
+	end
+	local count = GetNumGroupMembers and GetNumGroupMembers() or 0
+	if IsSecret(count) then
+		return nil
+	end
+	local prefix = IsInRaid() and "raid" or "party"
+	for index = 1, count do
+		found = Check(prefix .. index)
+		if found then
+			return found
+		end
+	end
+end
+
+local function NameText(entry)
+	if entry.class == nil then
+		entry.class = GroupClass(entry.name) or false
+	end
+	return K.ClassColorText(entry.class or nil, entry.name)
+end
+
+local WINNER_MARK = "|A:lootroll-icon-checkmark:12:12|a"
 
 -- ---------------------------------------------------------------------------
 -- Layout
@@ -136,11 +621,39 @@ local function IconClick(icon)
 	end
 end
 
+-- The group members who picked this button's choice, with their rolls. Greed
+-- and Transmog share a button, so a mixed list names the other choice.
+local function AddPickers(row, rollType)
+	local set = BUTTON_CHOICES[rollType]
+	local list = Module.TallyNames(row.tally, set)
+	if #list == 0 then
+		return
+	end
+	local labelOther = set.greed and set.transmog
+	local shown = rollType == TRANSMOG and "transmog" or (rollType == GREED and "greed")
+	GameTooltip:AddLine(" ")
+	for _, entry in ipairs(list) do
+		local left = NameText(entry)
+		if labelOther and entry.choice ~= shown and CHOICE_LABEL[entry.choice] then
+			left = left .. " |cff999999(" .. CHOICE_LABEL[entry.choice] .. ")|r"
+		end
+		local right = entry.roll and tostring(entry.roll) or ""
+		if row.tally.winner == entry.key then
+			right = WINNER_MARK .. " " .. right
+		end
+		GameTooltip:AddDoubleLine(left, right, 1, 1, 1, 1, 1, 1)
+	end
+end
+
 local function ButtonEnter(button)
 	GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
 	GameTooltip:SetText(button.tip)
 	if button.reason then
 		GameTooltip:AddLine(button.reason, K.Colors.negative[1], K.Colors.negative[2], K.Colors.negative[3], true)
+	end
+	local row = button:GetParent():GetParent()
+	if row.tally then
+		AddPickers(row, button.rollType)
 	end
 	GameTooltip:Show()
 end
@@ -152,6 +665,10 @@ end
 local function ButtonClick(button)
 	-- Buttons are parented to the timer bar, so the row is one level further up.
 	local row = button:GetParent():GetParent()
+	-- A shut row waits for its result; its roll id is no longer the game's.
+	if row.closed then
+		return
+	end
 	if row.fake then
 		K.Print("test roll clicked " .. tostring(button.tip))
 		return
@@ -172,11 +689,15 @@ local function RowUpdate(row, elapsed)
 		-- Roll times are in milliseconds, as the game reports them.
 		row.fakeLeft = row.fakeLeft - TIMER_STEP * 1000
 		left = row.fakeLeft > 0 and row.fakeLeft or 0
+	elseif row.closed then
+		-- The game has let go of this roll id, so run the clock it last gave.
+		left = max(((row.endsAt or 0) - GetTime()) * 1000, 0)
 	else
 		left = GetLootRollTimeLeft(row.rollID)
 		if not left or IsSecret(left) then
 			return
 		end
+		row.endsAt = GetTime() + left / 1000
 	end
 	row.timer:SetValue(left)
 	-- An empty bar has no edge to mark.
@@ -202,6 +723,11 @@ local function CreateRollButton(row, rollType)
 	end
 	button.rollType = rollType
 	button.tip = art.tip
+	-- How many in the group picked this, once anyone has.
+	local count = button:CreateFontString(nil, "OVERLAY")
+	K.SetFont(count, 10, K.FontOutlineStyle())
+	count:SetPoint("BOTTOMRIGHT", button, "BOTTOMRIGHT", 2, -1)
+	button.count = count
 	button:SetScript("OnEnter", ButtonEnter)
 	button:SetScript("OnLeave", ButtonLeave)
 	button:SetScript("OnClick", ButtonClick)
@@ -323,10 +849,100 @@ local function ReleaseRow(index)
 	row.rollID = nil
 	row.link = nil
 	row.fake = nil
+	row.serial = nil
+	row.tally = nil
+	row.dropKey = nil
+	row.closed = nil
+	row.holding = nil
 	if GameTooltip:IsOwned(row.icon) then
 		GameTooltip:Hide()
 	end
 	tinsert(pool, row)
+end
+
+local function ResultsOn()
+	return C.Loot.RollResults ~= false
+end
+
+local function Me()
+	local name = UnitName("player")
+	return (name and not IsSecret(name)) and name or nil
+end
+
+local function IndexOf(row)
+	for index, active in ipairs(rows) do
+		if active == row then
+			return index
+		end
+	end
+end
+
+-- Take a row down after a delay, unless it was reused for another roll by then.
+local function ReleaseLater(row, delay)
+	local serial = row.serial
+	C_Timer.After(delay, function()
+		if row.serial ~= serial then
+			return
+		end
+		local index = IndexOf(row)
+		if index then
+			ReleaseRow(index)
+			Layout()
+		end
+	end)
+end
+
+-- Counts on the buttons, the winner where the BoP tag sits, and on a row whose
+-- roll is over for you, your own pick lit and the rest dimmed.
+local function RefreshResults(row)
+	local tally = row.tally
+	if not tally then
+		return
+	end
+	local counts = Module.TallyCounts(tally)
+	local mine = Me() and tally.players[ShortName(Me())]
+	local picked = mine and mine.choice
+	for rollType, button in next, row.buttons do
+		local count = 0
+		for choice in next, BUTTON_CHOICES[rollType] do
+			count = count + (counts[choice] or 0)
+		end
+		button.count:SetText(count > 0 and count or "")
+		if row.closed and button:IsShown() then
+			local lit = picked and BUTTON_CHOICES[rollType][picked]
+			button:SetAlpha(lit and 1 or 0.35)
+			local normal = button:GetNormalTexture()
+			if normal then
+				normal:SetDesaturated(not lit)
+			end
+		end
+	end
+
+	local result = Module.TallyResult(tally)
+	if result == "allpassed" then
+		row.bind:SetText(L["All passed"])
+		row.bind:SetTextColor(0.6, 0.6, 0.6)
+	elseif result then
+		row.bind:SetText(WINNER_MARK .. NameText(result) .. (result.roll and (" " .. result.roll) or ""))
+		row.bind:SetTextColor(1, 1, 1)
+	end
+	if result and row.closed and not row.holding and not row.fake then
+		row.holding = true
+		ReleaseLater(row, RESULT_HOLD)
+	end
+end
+
+-- The game is done with this roll for you (you picked, or it ran out), but the
+-- group may still be choosing. Shut the buttons and wait for the result.
+local function ShutRow(row)
+	row.closed = true
+	for _, button in next, row.buttons do
+		button:SetEnabled(false)
+	end
+	RefreshResults(row)
+	if not row.holding then
+		ReleaseLater(row, max((row.endsAt or 0) - GetTime(), 0) + RESULT_WAIT)
+	end
 end
 
 -- Item level for gear only. Cloth and potions have a level too, but it means
@@ -378,12 +994,15 @@ local function AddRoll(rollID, rollTime, fake)
 	end
 
 	local row = tremove(pool) or CreateRow()
+	nextSerial = nextSerial + 1
+	row.serial = nextSerial
 	row.rollID = rollID
 	row.link = link
 	row.fake = fake and true or nil
 	row.fakeLeft = fake and fake.left or rollTime
 	row.elapsed = TIMER_STEP
 	row.spark:Show()
+	row.tally = ResultsOn() and Module.NewTally() or nil
 
 	local r, g, b = QualityColor(quality)
 	row.icon.texture:SetTexture(texture)
@@ -402,8 +1021,10 @@ local function AddRoll(rollID, rollTime, fake)
 		duration = C_Loot.GetLootRollDuration(rollID)
 	end
 	duration = duration or GetLootRollTimeLeft(rollID) or 1
+	local left = fake and row.fakeLeft or GetLootRollTimeLeft(rollID) or duration
+	row.endsAt = (not IsSecret(left)) and GetTime() + left / 1000 or nil
 	row.timer:SetMinMaxValues(0, duration)
-	row.timer:SetValue(fake and row.fakeLeft or GetLootRollTimeLeft(rollID) or duration)
+	row.timer:SetValue(left)
 	row.timer:SetStatusBarColor(r * 0.6, g * 0.6, b * 0.6)
 
 	local buttons = row.buttons
@@ -423,10 +1044,14 @@ local function AddRoll(rollID, rollTime, fake)
 		buttons[DISENCHANT]:Hide()
 		buttons[GREED]:SetPoint("RIGHT", buttons[PASS], "LEFT", -2, 0)
 	end
+	for _, button in next, buttons do
+		button.count:SetText("")
+	end
 
 	tinsert(rows, row)
 	row:Show()
 	Layout()
+	return row
 end
 
 function Module:START_LOOT_ROLL(_, rollID, rollTime)
@@ -435,9 +1060,51 @@ end
 
 function Module:CANCEL_LOOT_ROLL(_, rollID)
 	local row, index = FindRow(rollID)
+	if not row or row.closed then
+		return
+	end
+	if row.tally and not row.fake then
+		ShutRow(row)
+		return
+	end
+	ReleaseRow(index)
+	Layout()
+end
+
+function Module:CHAT_MSG_LOOT(_, msg)
+	if #rows == 0 then
+		return
+	end
+	local line = Module.ParseLootLine(msg, Me())
+	if not line then
+		return
+	end
+	local row = Module.FindRowForLine(rows, line)
 	if row then
-		ReleaseRow(index)
-		Layout()
+		Module.ApplyLine(row.tally, line)
+		RefreshResults(row)
+	end
+end
+
+function Module:LOOT_HISTORY_UPDATE_DROP(_, encounterID, lootListKey)
+	if #rows == 0 or IsSecret(encounterID) or IsSecret(lootListKey) then
+		return
+	end
+	local get = C_LootHistory and C_LootHistory.GetSortedInfoForDrop
+	if not get then
+		return
+	end
+	local ok, info = pcall(get, encounterID, lootListKey)
+	if not ok or type(info) ~= "table" then
+		return
+	end
+	local link = info.itemHyperlink
+	if IsSecret(link) then
+		return
+	end
+	local row = Module.FindRowForDrop(rows, tostring(encounterID) .. ":" .. tostring(lootListKey), link)
+	if row and Module.ApplyHistory(row.tally, info, Me()) then
+		RefreshResults(row)
 	end
 end
 
@@ -504,6 +1171,42 @@ local TEST_ITEMS = {
 }
 local TEST_TIME = 60000
 local nextTestID = -1
+
+-- Made up group members for the test rows' counts and tooltips.
+local TEST_PLAYERS = {
+	{ "Aldric", "WARRIOR" },
+	{ "Brenna", "PRIEST" },
+	{ "Corvin", "MAGE" },
+	{ "Dagny", "HUNTER" },
+	{ "Elowen", "DRUID" },
+	{ "Fenrick", "ROGUE" },
+}
+local TEST_CHOICES = { "need", "greed", "pass", "need", "transmog", "disenchant", "pass" }
+
+-- Picks and rolls on a test row, and a winner on every other one, so the
+-- counts, tooltips and winner text can be checked without a group.
+local function FillTestTally(row, seed)
+	if not (row and row.tally) then
+		return
+	end
+	local best
+	for index, player in ipairs(TEST_PLAYERS) do
+		local choice = TEST_CHOICES[(index + seed) % #TEST_CHOICES + 1]
+		Module.ApplyLine(row.tally, { kind = "pick", name = player[1], choice = choice })
+		local entry = row.tally.players[player[1]]
+		entry.class = player[2]
+		if choice ~= "pass" then
+			entry.roll = (index * 37 + seed * 11) % 100 + 1
+			if choice == "need" and (not best or entry.roll > best.roll) then
+				best = entry
+			end
+		end
+	end
+	if best and seed % 2 == 0 then
+		Module.ApplyLine(row.tally, { kind = "won", name = best.name })
+	end
+	RefreshResults(row)
+end
 
 local STRATA = { BACKGROUND = 1, LOW = 2, MEDIUM = 3, HIGH = 4, DIALOG = 5, FULLSCREEN = 6, FULLSCREEN_DIALOG = 7, TOOLTIP = 8 }
 local overlay
@@ -636,7 +1339,7 @@ local function AddTestRoll(spec, link)
 		Say("item", link or spec.id, "is not in this client.")
 		return
 	end
-	AddRoll(nextTestID, TEST_TIME, {
+	local row = AddRoll(nextTestID, TEST_TIME, {
 		name = name,
 		link = itemLink,
 		quality = quality,
@@ -648,6 +1351,7 @@ local function AddTestRoll(spec, link)
 		transmog = spec.transmog,
 		left = TEST_TIME * (spec.left or 1),
 	})
+	FillTestTally(row, -nextTestID)
 	nextTestID = nextTestID - 1
 end
 
@@ -790,6 +1494,15 @@ function Module:OnEnable()
 	self:RegisterEvent("CANCEL_LOOT_ROLL")
 	self:RegisterEvent("CANCEL_ALL_LOOT_ROLLS")
 	self:RegisterEvent("PLAYER_ENTERING_WORLD")
+	if ResultsOn() then
+		self:RegisterEvent("CHAT_MSG_LOOT")
+		-- The Loot History event is in the Forever API docs; checked anyway, since
+		-- registering an event the client does not know is an error.
+		local valid = C_EventUtils and C_EventUtils.IsEventValid
+		if C_LootHistory and (not valid or valid("LOOT_HISTORY_UPDATE_DROP")) then
+			self:RegisterEvent("LOOT_HISTORY_UPDATE_DROP")
+		end
+	end
 
 	_G.SLASH_KKUI_LOOTROLL1 = "/kkroll"
 	_G.SlashCmdList.KKUI_LOOTROLL = RollSlash

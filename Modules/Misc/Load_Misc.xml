@@ -19,6 +19,8 @@
 	<Script file="Focus.lua" />
 	<Script file="Mail.lua" />
 	<Script file="MoveFrames.lua" />
+	<Script file="AFKFacts.lua" />
 	<Script file="AFKScreen.lua" />
+	<Script file="DeathLog.lua" />
 	<Script file="VersionCheck.lua" />
 </Ui>

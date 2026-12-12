@@ -4,8 +4,8 @@
 	Purpose:
 		Test plates. Real nameplates only exist for units in view, so judging the
 		layout means standing next to mobs. This spawns three frames through the
-		real nameplate style (an enemy, a targeted enemy and a friendly name-only
-		plate) pointed at the player, and fills them with stand-in content: debuff
+		real nameplate style (an enemy, a targeted enemy, a friendly name-only
+		plate and a totem badge) pointed at the player, and fills them with stand-in content: debuff
 		icons, a cast, a quest marker, an elite badge, a raid marker and private
 		aura boxes. Because they are built by the same style they follow every
 		nameplate setting, so spacing, overlap and clipping show up here first.
@@ -33,6 +33,8 @@ local VARIANTS = {
 	{ x = -240, pct = 62, enemy = true, elite = true, quest = true },
 	{ x = 0, pct = 35, enemy = true, target = true, marker = true, private = true },
 	{ x = 240, nameOnly = true },
+	-- A fire totem badge under the middle plate, shown when badges are on.
+	{ x = 0, y = -90, badge = "fire" },
 }
 
 local preview
@@ -59,6 +61,12 @@ local function Decorate(plate, variant)
 	local UnitFrames = K:GetModule("UnitFrames", true)
 
 	plate:UpdateAllElements("KKUI_Preview")
+
+	if variant.badge then
+		-- Drawn by the health pass once the plate updates. Nothing to fill in.
+		plate:SetShown(plate.MinionBadge ~= nil)
+		return
+	end
 
 	if variant.nameOnly then
 		local guild = plate.GuildName
@@ -164,9 +172,10 @@ local function Build()
 		UnregisterUnitWatch(plate)
 		plate:SetParent(holder)
 		plate:SetSize(db.Width, db.Height + 24)
-		plate:SetPoint("CENTER", holder, "CENTER", variant.x, 0)
+		plate:SetPoint("CENTER", holder, "CENTER", variant.x, variant.y or 0)
 		plate:EnableMouse(false)
 		plate.__previewNameOnly = variant.nameOnly or false
+		plate.__previewBadge = variant.badge or false
 		plate:Show()
 		plates[i] = plate
 	end

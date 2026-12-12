@@ -164,13 +164,23 @@ function Module:OnEnable()
 	-- Spawn the plates, then size the clickable footprint on the driver.
 	local driver = oUF:SpawnNamePlates("KKUI_NamePlate")
 	self.driver = driver
-	driver:SetAddedCallback(PlaceSoftTargetIcon)
+	-- Extras.lua tracks the plates on screen for the range fade and drops a
+	-- reused plate's minion badge look.
+	driver:SetAddedCallback(function(frame)
+		PlaceSoftTargetIcon(frame)
+		if Module.OnPlateAdded then
+			Module.OnPlateAdded(frame)
+		end
+	end)
 	-- The icon goes on to another plate, so a removed one must not move it on a
 	-- late raid marker update.
 	-- Its stock anchor goes back too. Blizzard's frame, icon and all, can next
 	-- serve a widget-only or object plate, which oUF never hands to us, and the
 	-- icon would then sit over whichever plate last held it.
 	driver:SetRemovedCallback(function(frame)
+		if Module.OnPlateRemoved then
+			Module.OnPlateRemoved(frame)
+		end
 		local icon = frame.KKUI_SoftIcon
 		frame.KKUI_SoftIcon = nil
 		local state = icon and Module.SoftIconState[icon]
@@ -224,5 +234,8 @@ function Module:OnEnable()
 
 	if self.SetupTargetPower then
 		self:SetupTargetPower()
+	end
+	if self.SetupExtras then
+		self:SetupExtras()
 	end
 end

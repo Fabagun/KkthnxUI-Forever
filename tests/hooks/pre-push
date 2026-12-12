@@ -1,0 +1,30 @@
+#!/bin/sh
+# Runs the headless checks before every push. Enabled once per clone with:
+#   git config core.hooksPath tests/hooks
+# Skip in an emergency with: git push --no-verify
+
+cd "$(git rev-parse --show-toplevel)" || exit 1
+
+LUAJIT=luajit
+if ! command -v luajit >/dev/null 2>&1; then
+	for candidate in \
+		"$LOCALAPPDATA/Programs/LuaJIT/bin/luajit.exe" \
+		"/c/Users/$USERNAME/AppData/Local/Programs/LuaJIT/bin/luajit.exe" \
+		"/c/Program Files/LuaJIT/bin/luajit.exe"; do
+		if [ -x "$candidate" ]; then
+			LUAJIT="$candidate"
+			break
+		fi
+	done
+fi
+
+if ! command -v "$LUAJIT" >/dev/null 2>&1 && [ ! -x "$LUAJIT" ]; then
+	echo "pre-push: luajit not found. Install it (winget install DEVCOM.LuaJIT) or push with --no-verify."
+	exit 1
+fi
+
+echo "pre-push: running headless checks..."
+if ! "$LUAJIT" tests/run.lua; then
+	echo "pre-push: checks failed, push stopped."
+	exit 1
+fi

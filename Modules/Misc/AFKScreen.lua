@@ -7,7 +7,13 @@
 		The time and date sit top left, a card of this session's numbers bottom
 		left, the character in the middle, and on the right one panel with the
 		time away, who and where the player is, gold, gear, bags, experience and
-		the whispers and guild chat that came in meanwhile.
+		the whispers and guild chat that came in meanwhile. Across the top, a
+		card turns through short facts and tips (AFKFacts.lua) every
+		FACT_INTERVAL seconds; a click on it, or the Right key, shows the next.
+
+		Options beside the screen itself: the facts (Misc.AFKFacts), the rested
+		bonus gained while away on the session card (Misc.AFKRested), and a
+		line in the message list when new mail arrives (Misc.AFKMail).
 
 		When it opens:
 		  Only when the AFK flag turns on, and never in combat, while dead, in a
@@ -59,6 +65,7 @@ local GetSubZoneText = _G.GetSubZoneText
 local GetTime = GetTime
 local GetXPExhaustion = GetXPExhaustion
 local GetZoneText = _G.GetZoneText
+local HasNewMail = _G.HasNewMail
 local InCombatLockdown = InCombatLockdown
 local IsResting = _G.IsResting
 local IsXPUserDisabled = IsXPUserDisabled
@@ -121,6 +128,22 @@ local RETRY_DELAY = 10
 local SESSION_SLACK = 5
 -- Seconds of active play before a rate per hour is worth showing.
 local MIN_RATE_TIME = 300
+
+-- Fact card. Each fact stays FACT_INTERVAL seconds, then fades out and the
+-- next fades in, FACT_FADE seconds each way. Two lines of text at most.
+local FACT_INTERVAL = 18
+local FACT_FADE = 0.4
+local FACT_WIDTH = 540
+local FACT_TEXT_SIZE = 16
+local FACT_LINES = 2
+local FACT_LINE_HEIGHT = 20
+-- Keys that can show the next fact instead of closing the screen, but only
+-- while nothing is bound to them: a key with a game action (Right turns the
+-- character by default) must still bring the player back.
+local NEXT_FACT_KEYS = {
+	RIGHT = true,
+	PADDRIGHT = true,
+}
 
 -- Animation IDs from the game's animation data. The character waves once on
 -- open, then every EMOTE_INTERVAL seconds of standing it plays the next emote
@@ -220,6 +243,7 @@ local STATS = {
 	{ key = "rate", label = L["Per Hour"], leveling = true },
 	{ key = "next", label = L["Next Level"], leveling = true },
 	{ key = "levels", label = L["Levels"], leveling = true },
+	{ key = "rested", label = L["Rested Gained"], leveling = true, option = "AFKRested" },
 	{ key = "quests", label = L["Quests"] },
 	{ key = "deaths", label = L["Deaths"] },
 }
@@ -235,6 +259,9 @@ local afkSinceText = ""
 local ticker, retryTimer
 local messageCount = 0
 local lastClock
+local restedSince = 0 -- the rested bonus when the player went away
+local hadMail = false -- new mail was already waiting when the screen opened
+local factAge = 0 -- seconds the current fact has been up
 
 -- This session's numbers (see the header). countXP turns each experience
 -- update into what it added (K.NewXPCounter).
@@ -387,6 +414,26 @@ local function AwayTotal()
 	return session.away + (wasAFK and (GetTime() - afkSince) or 0)
 end
 
+-- The start of a stretch away, from the flag or the test command.
+local function MarkAway()
+	afkSince = GetTime()
+	afkSinceText = GameTime_GetTime(true)
+	restedSince = GetXPExhaustion() or 0
+end
+
+-- The rested bonus gained since going away, as a share of this level. It
+-- only grows while resting, so outside an inn or city it reads as none.
+function Module.RestedGainText(gained, maximum)
+	if gained <= 0 or maximum <= 0 then
+		return L["None yet"], "muted"
+	end
+	local percent = gained / maximum * 100
+	if percent < 1 then
+		return format(L["+%s xp"], K.ShortValue(gained)), "positive"
+	end
+	return format(L["+%d%% of a level"], floor(percent + 0.5)), "positive"
+end
+
 -- ---------------------------------------------------------------------------
 -- Screen content
 -- ---------------------------------------------------------------------------
@@ -424,17 +471,22 @@ local function RefreshStats()
 		end
 		local levels = UnitLevel("player") - session.level
 		SetValue(rows.levels, levels > 0 and ("+" .. levels) or "0", levels > 0 and "positive" or "text")
+		if C.Misc.AFKRested then
+			SetValue(rows.rested, Module.RestedGainText((GetXPExhaustion() or 0) - restedSince, UnitXPMax("player") or 0))
+		end
 	end
 	SetValue(rows.quests, session.quests)
 	SetValue(rows.deaths, session.deaths, session.deaths > 0 and "warning" or "text")
 
-	-- Rows are only laid out again when the leveling ones come or go.
-	if ui.card.leveling ~= leveling then
-		ui.card.leveling = leveling
+	-- Rows are only laid out again when the leveling or optional ones come
+	-- or go.
+	local layout = (leveling and "L" or "") .. (C.Misc.AFKRested and "R" or "")
+	if ui.card.layout ~= layout then
+		ui.card.layout = layout
 		local previous, count = ui.cardTitle, 0
 		for _, stat in ipairs(STATS) do
 			local row = rows[stat.key]
-			local show = leveling or not stat.leveling
+			local show = (leveling or not stat.leveling) and (not stat.option or C.Misc[stat.option])
 			row:SetShown(show)
 			if show then
 				row:ClearAllPoints()
@@ -569,6 +621,68 @@ local function AddLine(prefix, sender, text, r, g, b)
 	SetCount()
 end
 
+-- A line from the game rather than a player, such as new mail.
+local function AddNotice(text)
+	local r, g, b = Color("secondary")
+	ui.inbox:AddMessage(format("%s %s", K.ColorText("muted", GameTime_GetTime(true)), text), r, g, b)
+	messageCount = messageCount + 1
+	SetCount()
+end
+
+-- ---------------------------------------------------------------------------
+-- Facts
+-- ---------------------------------------------------------------------------
+
+local function ShowFact()
+	factAge = 0
+	local Facts = K.AFKFacts
+	local entry, text = Facts.Next(K.Class, { online = GetSessionTime(), away = AwayTotal() })
+	if not entry then
+		ui.facts:Hide()
+		return
+	end
+	local label = Facts.Label(entry, K.Class)
+	if entry.category == "class" and Facts.ForClass(entry, K.Class) then
+		label = K.ClassColorText(K.Class, label)
+	end
+	ui.factLabel:SetText(label)
+	ui.factText:SetText(text)
+end
+
+-- Fades the fact out; the end of that fade puts up the next and fades it in.
+local function TurnFact()
+	factAge = 0
+	local content = ui.factContent
+	if content.fadeOut:IsPlaying() then
+		return
+	end
+	content.fadeIn:Stop()
+	content.fadeOut:Play()
+end
+
+-- GetBindingAction gives "" for a key with no binding.
+function Module.AdvancesFact(key)
+	if not NEXT_FACT_KEYS[key] then
+		return false
+	end
+	local action = GetBindingAction(key)
+	return action == nil or action == ""
+end
+
+local function FactsShown()
+	return ui.facts:IsShown()
+end
+
+local function TickFacts()
+	if not FactsShown() then
+		return
+	end
+	factAge = factAge + 1
+	if factAge >= FACT_INTERVAL then
+		TurnFact()
+	end
+end
+
 -- ---------------------------------------------------------------------------
 -- Model
 -- ---------------------------------------------------------------------------
@@ -627,6 +741,7 @@ end
 
 local function OnTick()
 	Tick()
+	TickFacts()
 	UpdateEmote(ui.model)
 end
 
@@ -639,6 +754,65 @@ local function BuildClock()
 	ui.clock:SetPoint("TOPLEFT", root, "TOPLEFT", MARGIN, -MARGIN)
 	ui.date = Text(root, 18, "secondary")
 	ui.date:SetPoint("TOPLEFT", ui.clock, "BOTTOMLEFT", 0, -GAP)
+end
+
+local function Fade(region, from, to)
+	local group = region:CreateAnimationGroup()
+	local alpha = group:CreateAnimation("Alpha")
+	alpha:SetFromAlpha(from)
+	alpha:SetToAlpha(to)
+	alpha:SetDuration(FACT_FADE)
+	group:SetToFinalAlpha(true)
+	return group
+end
+
+-- Across the top, between the clock and the panel. The card takes the click,
+-- so clicking a fact turns it instead of closing the screen.
+local function BuildFacts()
+	local card = CreateFrame("Frame", nil, root)
+	card:SetSize(FACT_WIDTH, PAD * 2 + GAP * 3 + FACT_LINES * FACT_LINE_HEIGHT)
+	card:EnableMouse(true)
+	K.CreateGradientBackground(card)
+	K.CreateBorder(card)
+	ui.facts = card
+
+	-- Stays put while the fact fades, so the way to the next one is always shown.
+	local hint = Text(card, 12, "muted", "RIGHT")
+	hint:SetPoint("TOPRIGHT", card, "TOPRIGHT", -PAD, -PAD)
+	hint:SetText(L["Next"] .. "  >")
+
+	local content = CreateFrame("Frame", nil, card)
+	content:SetPoint("TOPLEFT", card, "TOPLEFT", PAD, -PAD)
+	content:SetPoint("BOTTOMRIGHT", card, "BOTTOMRIGHT", -PAD, PAD)
+	ui.factContent = content
+
+	ui.factLabel = Text(content, 12, "accent")
+	ui.factLabel:SetPoint("TOPLEFT", content, "TOPLEFT", 0, 0)
+	ui.factLabel:SetWidth(FACT_WIDTH - PAD * 2 - 120)
+
+	local text = Text(content, FACT_TEXT_SIZE, "text")
+	text:SetPoint("TOPLEFT", content, "TOPLEFT", 0, -GAP * 3)
+	text:SetWidth(FACT_WIDTH - PAD * 2)
+	text:SetJustifyV("TOP")
+	text:SetWordWrap(true)
+	text:SetMaxLines(FACT_LINES)
+	text:SetSpacing(FACT_LINE_HEIGHT - FACT_TEXT_SIZE)
+	ui.factText = text
+
+	content.fadeIn = Fade(content, 0, 1)
+	content.fadeOut = Fade(content, 1, 0)
+	content.fadeOut:SetScript("OnFinished", function()
+		ShowFact()
+		content.fadeIn:Play()
+	end)
+
+	card:SetScript("OnMouseDown", TurnFact)
+	card:SetScript("OnEnter", function()
+		hint:SetTextColor(Color("text"))
+	end)
+	card:SetScript("OnLeave", function()
+		hint:SetTextColor(Color("muted"))
+	end)
 end
 
 local function BuildCard()
@@ -818,6 +992,10 @@ local function Build()
 		if MODIFIER_KEYS[key] then
 			return
 		end
+		if FactsShown() and Module.AdvancesFact(key) then
+			TurnFact()
+			return
+		end
 		-- The screenshot key takes a picture of the screen as it is.
 		if GetBindingAction(key) == "SCREENSHOT" then
 			Screenshot()
@@ -825,7 +1003,11 @@ local function Build()
 		end
 		Module:Close()
 	end)
-	root:SetScript("OnGamePadButtonDown", function()
+	root:SetScript("OnGamePadButtonDown", function(_, button)
+		if FactsShown() and Module.AdvancesFact(button) then
+			TurnFact()
+			return
+		end
 		Module:Close()
 	end)
 	root:SetScript("OnMouseDown", function()
@@ -853,6 +1035,7 @@ local function Build()
 	ui.shade = shade
 
 	BuildClock()
+	BuildFacts()
 	BuildCard()
 	BuildPanel()
 
@@ -908,6 +1091,9 @@ local function SetSessionEvents(on)
 		Module[method](Module, event, "OnChatEvent")
 	end
 	Module[method](Module, "UPDATE_BATTLEFIELD_STATUS", "OnBattlefieldStatus")
+	if not on or C.Misc.AFKMail then
+		Module[method](Module, "UPDATE_PENDING_MAIL", "OnMailEvent")
+	end
 	if on then
 		Module:RegisterUnitEvent("UNIT_MODEL_CHANGED", "OnModelChanged", "player")
 	else
@@ -925,6 +1111,14 @@ local function PlaceModel()
 	model:SetPoint("BOTTOM", root, "BOTTOMLEFT", floor((left + right) / 2), MARGIN)
 	model:SetSize(floor(height * 0.5), floor(height * 0.7))
 	ui.shade:SetWidth(floor(width * 0.45))
+
+	-- Centered over the character, narrowed on a screen too small for it.
+	local facts = ui.facts
+	facts:ClearAllPoints()
+	facts:SetPoint("TOP", root, "TOPLEFT", floor((left + right) / 2), -MARGIN)
+	local room = right - left - GAP * 4
+	facts:SetWidth(room < FACT_WIDTH and room or FACT_WIDTH)
+	ui.factText:SetWidth(facts:GetWidth() - PAD * 2)
 end
 
 function Module:Open(test)
@@ -954,9 +1148,10 @@ function Module:Open(test)
 	ui.inbox:Clear()
 	messageCount = 0
 	SetCount()
+	hadMail = HasNewMail() and true or false
 	ui.since:SetFormattedText(L["Away since %s"], afkSinceText)
 	lastClock = nil
-	ui.card.leveling = nil
+	ui.card.layout = nil
 	RefreshIdentity()
 	RefreshDetails()
 	Tick()
@@ -968,6 +1163,15 @@ function Module:Open(test)
 	root.fade:Play()
 
 	PlaceModel()
+	local content = ui.factContent
+	content.fadeOut:Stop()
+	content.fadeIn:Stop()
+	ui.facts:SetShown(C.Misc.AFKFacts and true or false)
+	if C.Misc.AFKFacts then
+		ShowFact()
+		content:SetAlpha(1)
+	end
+
 	local model = ui.model
 	model:SetUnit("player")
 	model:SetPortraitZoom(0)
@@ -1030,8 +1234,7 @@ function Module:OnFlagsChanged(_, unit)
 	if afk then
 		if not wasAFK then
 			wasAFK = true
-			afkSince = GetTime()
-			afkSinceText = GameTime_GetTime(true)
+			MarkAway()
 			self:TryOpen()
 		end
 	elseif wasAFK then
@@ -1065,6 +1268,16 @@ end
 function Module:OnIdentityEvent()
 	RefreshIdentity()
 	RefreshDetails()
+end
+
+-- Fires for many reasons, so only the step from no new mail to new mail
+-- is told.
+function Module:OnMailEvent()
+	local now = HasNewMail() and true or false
+	if now and not hadMail then
+		AddNotice(L["New mail has arrived."])
+	end
+	hadMail = now
 end
 
 function Module:OnModelChanged()
@@ -1131,8 +1344,7 @@ function Module:PLAYER_ENTERING_WORLD()
 		return
 	end
 	if afk and not wasAFK then
-		afkSince = GetTime()
-		afkSinceText = GameTime_GetTime(true)
+		MarkAway()
 	end
 	wasAFK = afk and true or false
 end
@@ -1163,8 +1375,7 @@ function Module:ToggleTest()
 		return
 	end
 	if not wasAFK then
-		afkSince = GetTime()
-		afkSinceText = GameTime_GetTime(true)
+		MarkAway()
 	end
 	self:Open(true)
 	local r, g, b = Color("text")

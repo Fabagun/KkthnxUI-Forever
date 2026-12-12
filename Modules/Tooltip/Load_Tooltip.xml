@@ -10,6 +10,7 @@
 	<Script file="ItemCount.lua" />
 	<Script file="QuestItem.lua" />
 	<Script file="Icons.lua" />
+	<Script file="ItemStats.lua" />
 	<Script file="MountSource.lua" />
 	<Script file="GatherSkill.lua" />
 </Ui>

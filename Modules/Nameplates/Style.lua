@@ -249,6 +249,14 @@ local function UpdateTargetHighlight(self)
 	-- Name-only plates carry no shadow to tint, so the name-select glow is the
 	-- target cue there.
 	local showTarget = C.Nameplate.TargetHighlight and not IsSecret(isTarget) and isTarget and true or false
+	-- A badge carries its own target ring.
+	if self.__badge then
+		if self.NameSelect then
+			self.NameSelect:Hide()
+		end
+		Module.PaintBadgeTarget(self, showTarget)
+		return
+	end
 	if self.__nameOnly then
 		if self.NameSelect then
 			self.NameSelect:SetShown(showTarget)
@@ -747,41 +755,49 @@ local function UpdateNameOnly(self)
 	else
 		friendly = IsNameOnlyUnit(self.unit)
 	end
-	self.__nameOnly = friendly
+	-- A totem or minion badge (Extras.lua) takes the place of both the bar and
+	-- the name, and counts as name-only for everything that hides with the bar.
+	local badge = Module.UpdateBadge and Module.UpdateBadge(self) or false
+	self.__badge = badge
+	self.__nameOnly = friendly or badge
+	local bars = not friendly and not badge
 
-	-- Everything below is a pure function of friendly, so a plate already in this
-	-- state has nothing to do. This runs on every health event of every plate.
-	-- The bar is checked too, because oUF re-shows it when a plate that served a
-	-- widget-only or game object unit is released, without our state knowing.
-	if self.__nameApplied == friendly and self.Health:IsShown() ~= friendly then
+	-- Everything below is a pure function of friendly and badge, so a plate
+	-- already in this state has nothing to do. This runs on every health event of
+	-- every plate. The bar is checked too, because oUF re-shows it when a plate
+	-- that served a widget-only or game object unit is released, without our
+	-- state knowing.
+	if self.__nameApplied == friendly and self.__badgeApplied == badge and self.Health:IsShown() == bars then
 		return
 	end
 	self.__nameApplied = friendly
+	self.__badgeApplied = badge
 
-	self.Health:SetShown(not friendly)
+	self.Health:SetShown(bars)
 	if self.KKUI_Shadow then
-		self.KKUI_Shadow:SetShown(not friendly)
+		self.KKUI_Shadow:SetShown(bars)
 	end
-	-- Only force the castbar off for friendly name-only plates. For everyone else we
+	-- Only force the castbar off for plates without a bar. For everyone else we
 	-- must not force it on, the oUF castbar element hides itself when idle and shows
 	-- on cast start, so forcing SetShown(true) here left an empty bar sitting on
 	-- every enemy plate that was not casting.
-	if self.Castbar and friendly then
+	if self.Castbar and not bars then
 		self.Castbar:Hide()
 	end
 	if self.HealthText then
-		self.HealthText:SetShown(not friendly)
+		self.HealthText:SetShown(bars)
 	end
 	-- The name strip belongs to the bar, so it goes with it.
 	if self.NameStrip then
-		self.NameStrip:SetShown(not friendly)
+		self.NameStrip:SetShown(bars)
 	end
+	self.Name:SetShown(not badge)
 	if self.NameShadow then
-		self.NameShadow:SetShown(friendly)
+		self.NameShadow:SetShown(friendly and not badge)
 	end
 	-- Guild line only makes sense in name-only mode, on a bar it would overlap.
 	if self.GuildName then
-		self.GuildName:SetShown(friendly)
+		self.GuildName:SetShown(friendly and not badge)
 	end
 
 	-- The two name-only glows have to be cleared explicitly. Both live on every
@@ -789,7 +805,7 @@ local function UpdateNameOnly(self)
 	-- was a hovered or targeted friendly kept its glow once the frame came back
 	-- round for a hostile unit with a health bar. Drop the hover watcher with them,
 	-- since it only ever runs for a name-only plate.
-	if not friendly then
+	if bars or badge then
 		if self.NameHover then
 			self.NameHover:Hide()
 		end
@@ -961,7 +977,7 @@ local function UpdateEnemyBuffs(self)
 		show = not self.__previewNameOnly
 	else
 		local attackable = self.unit and UnitCanAttack("player", self.unit)
-		show = not IsSecret(attackable) and attackable == true
+		show = not IsSecret(attackable) and attackable == true and not self.__badge
 	end
 	if container.__kkuiShown ~= show then
 		container.__kkuiShown = show
@@ -1024,7 +1040,7 @@ local HOVER_THROTTLE = 0.1
 
 local function IsHovered(self)
 	local unit = self.unit
-	local hovered = self.__nameOnly and unit and UnitIsUnit(unit, "mouseover")
+	local hovered = self.__nameOnly and not self.__badge and unit and UnitIsUnit(unit, "mouseover")
 	return not IsSecret(hovered) and hovered and true or false
 end
 
@@ -1045,7 +1061,15 @@ end
 -- the buff row and the class icon live in the health PostUpdate, so it is run.
 local function OnFactionChanged(self, _, unit)
 	if unit == self.unit and self.Health then
+		-- A minion badge depends on whether the unit can be attacked.
+		if Module.ResetBadge then
+			Module.ResetBadge(self)
+		end
 		self.Health:ForceUpdate()
+		-- A unit that turned hostile may need the range poll again.
+		if Module.WakeRangeFade then
+			Module.WakeRangeFade()
+		end
 	end
 end
 
@@ -1053,7 +1077,7 @@ local function OnMouseover(self)
 	-- Only a name-only plate has a hover glow. Every other plate had it cleared when
 	-- it left that mode, and this event fires on every plate each time the pointer
 	-- crosses a unit.
-	if not self.NameHover or not self.__nameOnly then
+	if not self.NameHover or not self.__nameOnly or self.__badge then
 		return
 	end
 	if IsHovered(self) then
@@ -1402,6 +1426,11 @@ end
 local function CastShouldShow(cast, unit)
 	local owner = cast.__owner
 	if not owner or owner.__unit ~= unit then
+		return false
+	end
+	-- A totem or minion badge (Extras.lua) has no bar to hang a cast on.
+	if owner.__badgeKind then
+		cast:Hide()
 		return false
 	end
 	local nameOnly = owner.__previewNameOnly
@@ -2097,12 +2126,19 @@ function Module.Style(self, unit)
 		run("style: castbar", BuildCastbar, self)
 		run("style: private auras", BuildPrivateAuras, self)
 		run("style: indicators", BuildIndicators, self)
+		if Module.BuildExtras then
+			run("style: extras", Module.BuildExtras, self)
+		end
 	else
 		BuildHealth(self)
 		BuildName(self)
 		BuildCastbar(self)
 		BuildPrivateAuras(self)
 		BuildIndicators(self)
+		-- Power bar and minion badge, see Extras.lua.
+		if Module.BuildExtras then
+			Module.BuildExtras(self)
+		end
 	end
 	-- The debuff and buff rows wait for the first unit that shows them, see
 	-- EnsureAuraRows. The empty tracker list keeps the oUF element enabled so

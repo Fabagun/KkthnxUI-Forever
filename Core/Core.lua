@@ -66,6 +66,13 @@ SlashCmdList.KKTHNXUI = function(msg)
 		return
 	end
 
+	if word == "deaths" or word == "deathlog" then
+		if K.ToggleDeathLog then
+			K.ToggleDeathLog()
+		end
+		return
+	end
+
 	if word == "note" then
 		if K.PlayerNotes then
 			K.PlayerNotes:Command(rest)

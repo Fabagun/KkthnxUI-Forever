@@ -13,5 +13,6 @@ ignore:
     - stylua.toml
     - README.md
     - Tools
+    - tests
 
 license-output: LICENSE.txt
