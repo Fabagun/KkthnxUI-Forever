@@ -47,6 +47,7 @@ local IsSecret = K.IsSecret
 -- slots that are already on their way.
 local REPEAT_GAP = 0.3
 local lastRun = 0
+local toldFull = false
 
 local SLOT_ITEM = Enum.LootSlotType and Enum.LootSlotType.Item or 1
 -- Backpack, the four bags and the reagent slot. Forever puts profession bags
@@ -129,9 +130,11 @@ local function OnLootReady(_, _, autoLoot)
 			end
 		end
 	end
-	if leftForSpace then
+	-- Said once, then not again until a loot fits.
+	if leftForSpace and not toldFull then
 		K.Print(L["Your bags are full. The rest is left in the loot window."])
 	end
+	toldFull = leftForSpace
 end
 
 -- Bind on pickup, confirmed for you while solo. The game's own popup may still

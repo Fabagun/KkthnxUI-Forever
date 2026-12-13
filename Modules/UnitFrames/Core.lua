@@ -14,7 +14,7 @@
 		so each builder only needs to know "put me next", not absolute offsets.
 -----------------------------------------------------------------------------]]
 
-local K, C = KkthnxUI[1], KkthnxUI[2]
+local K, C, L = KkthnxUI[1], KkthnxUI[2], KkthnxUI[3]
 
 local Module = K:NewModule("UnitFrames")
 Module.enableAfterCombat = true
@@ -898,11 +898,11 @@ function Module:ToggleTest()
 		-- locked. This event fires just before the lockdown starts, so the
 		-- frames can still be put back here.
 		self:RegisterEvent("PLAYER_REGEN_DISABLED", "EndTestForCombat")
-		K.Print("Unit frame test mode ON. Every frame is forced on with your data so you can position them.")
+		K.Print(L["Unit frame test mode on. Every frame is forced on with your data so you can position them."])
 	else
 		self:UnregisterEvent("PLAYER_REGEN_DISABLED", "EndTestForCombat")
 		self:ExitConfigMode()
-		K.Print("Unit frame test mode OFF.")
+		K.Print(L["Unit frame test mode off."])
 	end
 end
 
@@ -911,6 +911,6 @@ function Module:EndTestForCombat()
 	if self.testMode and not InCombatLockdown() then
 		self.testMode = false
 		self:ExitConfigMode()
-		K.Print("Unit frame test mode OFF, combat started.")
+		K.Print(L["Unit frame test mode off, combat started."])
 	end
 end

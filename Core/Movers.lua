@@ -13,9 +13,8 @@
 		stays put across resolution and scale changes. The anchor point is
 		editable from the nudge popup.
 
-		Snapping only looks at movers near the one being dragged. Every mover on
-		the screen used to offer its edges, which put a snap line every few pixels
-		and made a drag jump from line to line. A snap also holds until the cursor
+		Snapping only looks at movers near the one being dragged, so snap lines
+		stay sparse and a drag does not jump from line to line. A snap also holds until the cursor
 		has clearly left it, so a box does not flicker on a boundary. Every edge
 		lands on a whole physical pixel, so a box never shimmers or shifts when it
 		is let go.
@@ -1372,8 +1371,8 @@ local function BuildPopup()
 	local anchorNote = popup:CreateFontString(nil, "OVERLAY")
 	K.SetFont(anchorNote, 10, K.FontOutlineStyle())
 	anchorNote:SetPoint("TOPLEFT", anchorLabel, "BOTTOMLEFT", 0, -12)
-	-- A fixed two line box inside the panel. The sentence ran out past the right
-	-- edge as a single line, and a fixed height keeps the button below it still.
+	-- A fixed two line box, so the sentence wraps inside the panel and the
+	-- button below it stays put.
 	anchorNote:SetSize(200, 26)
 	anchorNote:SetJustifyH("LEFT")
 	anchorNote:SetJustifyV("TOP")

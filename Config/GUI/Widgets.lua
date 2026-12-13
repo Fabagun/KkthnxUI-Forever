@@ -62,7 +62,7 @@ function GUI.SetReloadIcon(tex)
 	end
 end
 
--- Without the icon the mark is the small square dot it used to be.
+-- Without the icon the mark is a small square dot.
 function GUI.SetChangedIcon(tex)
 	local c = GUI.CHANGED_COLOR
 	if HasAtlas(CHANGED_ATLAS) then
@@ -90,8 +90,8 @@ GUI.pendingReload = {}
 GUI.pendingCount = 0
 
 -- The value each reload setting had when this session started, taken just before
--- its first change. Setting it back clears the reload mark, so turning an option
--- on and off again no longer leaves "1 change needs a reload".
+-- its first change. Setting it back clears the reload mark, so an option turned
+-- on and off again needs no reload.
 GUI.loadedValues = {}
 
 function GUI.RememberLoaded(control)

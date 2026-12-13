@@ -128,8 +128,16 @@ function Module:SetupBank()
 
 	-- Park the stock bank. It stays shown under the sink, so BankFrame still reports
 	-- its active bank type and the bank stays open server side.
-	if _G.BankFrame and not InCombatLockdown() then
-		_G.BankFrame:SetParent(self:GetBlizzardSink())
+	-- After a reload in combat, parked as soon as the fight ends.
+	if _G.BankFrame then
+		local function Park()
+			_G.BankFrame:SetParent(self:GetBlizzardSink())
+		end
+		if InCombatLockdown() then
+			K.DeferCombat("BankPark", Park)
+		else
+			Park()
+		end
 	end
 
 	self:RegisterEvent("BANKFRAME_OPENED", function()
@@ -176,7 +184,9 @@ function Module:CloseBank()
 	if self.BankFrame then
 		self.BankFrame:Hide()
 	end
-	if self.bankOpenedBags ~= false then
+	-- Only bags the bank opened close with it. The client can send the close
+	-- event twice, so the second one finds nothing to close.
+	if self.bankOpenedBags == true then
 		self:CloseBags()
 	end
 	self.bankOpenedBags = nil

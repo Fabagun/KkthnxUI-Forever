@@ -90,7 +90,7 @@ function Module:ShowAssignMenu(button)
 	end
 
 	MenuUtil.CreateContextMenu(button, function(_, root)
-		root:CreateTitle(L["Assign To Category"])
+		root:CreateTitle(L["Assign to Category"])
 		-- Sections in bag order, a group's members in a submenu under its name.
 		-- Turned off sections are left out, since they no longer catch items.
 		local function add(parent, node)
@@ -128,7 +128,7 @@ function Module:ShowAssignMenu(button)
 		end
 		root:CreateDivider()
 		local flagged = C.Bags.JunkList and C.Bags.JunkList[itemID]
-		root:CreateButton(flagged and L["Unmark Junk"] or L["Mark As Junk"], function()
+		root:CreateButton(flagged and L["Unmark Junk"] or L["Mark as Junk"], function()
 			Module:ToggleJunk(itemID)
 		end)
 	end)

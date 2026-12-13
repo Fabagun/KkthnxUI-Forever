@@ -9,7 +9,7 @@
 		/kk auras.
 -----------------------------------------------------------------------------]]
 
-local K, C = KkthnxUI[1], KkthnxUI[2]
+local K, C, L = KkthnxUI[1], KkthnxUI[2], KkthnxUI[3]
 
 local Module = K:GetModule("Auras")
 
@@ -123,13 +123,13 @@ function Module:ToggleTest()
 				self.WeaponEnchant:Show()
 			end
 		end
-		K.Print("Aura preview ON. Run /kk auras again to clear.")
+		K.Print(L["Aura preview on. Run /kk auras again to clear."])
 	else
 		HideStore(self.PreviewBuffs)
 		HideStore(self.PreviewDebuffs)
 		if self.UpdateWeaponEnchants then
 			self:UpdateWeaponEnchants()
 		end
-		K.Print("Aura preview OFF.")
+		K.Print(L["Aura preview off."])
 	end
 end

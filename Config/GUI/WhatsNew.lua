@@ -8,7 +8,7 @@
 		scrolls to the setting and lights it up.
 
 		A setting stops being new once its own page has been opened, or all at once
-		with Mark All As Seen.
+		with Mark All as Seen.
 -----------------------------------------------------------------------------]]
 
 local K, L = KkthnxUI[1], KkthnxUI[3]
@@ -36,7 +36,7 @@ function GUI.CustomPanels.WhatsNew(parent)
 	local markAll = CreateFrame("Button", nil, parent, "UIPanelButtonTemplate")
 	markAll:SetSize(130, 22)
 	markAll:SetPoint("TOPRIGHT", parent, "TOPRIGHT", -6, -8)
-	markAll:SetText(L["Mark All As Seen"])
+	markAll:SetText(L["Mark All as Seen"])
 	K.SkinButton(markAll)
 
 	local empty = parent:CreateFontString(nil, "OVERLAY")

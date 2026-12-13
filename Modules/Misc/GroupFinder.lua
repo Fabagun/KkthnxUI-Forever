@@ -179,6 +179,9 @@ local function UpdateRow(row)
 			if info.newPlayerFriendly and row.NewPlayerFriendlyIcon then
 				room = room - row.NewPlayerFriendlyIcon:GetWidth() - 2
 			end
+			if row.DiscordIcon and row.DiscordIcon:IsShown() then
+				room = room - row.DiscordIcon:GetWidth() - 4
+			end
 			if row.Name:GetWidth() > room then
 				row.Name:SetWidth(room)
 			end
