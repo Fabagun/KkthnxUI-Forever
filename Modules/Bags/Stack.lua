@@ -29,7 +29,7 @@ end
 local Stack = {}
 Module.Stack = Stack
 
-Stack.ROUND_MOVES = 4 -- moves per round
+Stack.ROUND_MOVES = 4
 Stack.DELAY = 0.35 -- seconds between rounds, time for the server to answer
 Stack.MAX_ROUNDS = 25 -- a backstop, a full bag settles well before this
 Stack.SORT_SETTLE = 3 -- seconds a sort keeps the merger away

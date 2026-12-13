@@ -278,8 +278,7 @@ function Module:ReassignBindings()
 		local bar = self.bars[def.key]
 		if bar and def.bindName then
 			ClearOverrideBindings(bar)
-			-- Only the buttons the bar shows. A hidden one kept its key and cast
-			-- an action you could not see.
+			-- Only the buttons the bar shows, so a hidden slot's key does nothing.
 			local cfg = C.ActionBar[def.key]
 			local shown = cfg and cfg.Buttons or #bar.buttons
 			for i, button in ipairs(bar.buttons) do

@@ -244,7 +244,7 @@ end
 
 -- Whether this plate shows the unit behind token ("target", "focus" ...).
 -- Compared by plate, not UnitIsUnit: on plate tokens that answer turns secret
--- where unit comparison is restricted (dungeons, PvP), and the cue went dark.
+-- where unit comparison is restricted (dungeons, PvP).
 local function PlateIs(self, token)
 	local get = C_NamePlate and C_NamePlate.GetNamePlateForUnit
 	local plate = get and get(token)

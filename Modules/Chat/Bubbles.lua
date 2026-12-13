@@ -322,8 +322,8 @@ local function Follow(bubble, mirror)
 	end
 	holder:SetAlpha(0)
 
-	-- Read into locals first: a call in the middle of an argument list gives only
-	-- its first value, which left green and blue to the arguments after it.
+	-- Read into locals first: a call in the middle of an argument list passes
+	-- only its first value.
 	if message ~= mirror.message then
 		-- New words, so a new speaker comes off the queue.
 		mirror.prefix = SpeakerPrefix(TakeSpeaker(message))

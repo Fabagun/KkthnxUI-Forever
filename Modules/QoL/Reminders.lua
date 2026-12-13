@@ -146,19 +146,11 @@ end
 local TALENT_ICON = 132222 -- Ability_Marksmanship
 local TRAINING_ICON = 133743 -- INV_Misc_Book_09
 
--- Group buffs you can give, per class. Names, ranks and training levels checked
--- against the Forever 1.60.1.71346 spell data on 2026-12-12: Arcane Intellect
--- (5 ranks) and Arcane Brilliance (1, level 56); Power Word: Fortitude (6) and
--- Prayer of Fortitude (2, level 48); Divine Spirit (4, trained from level 30,
--- no longer a talent on Forever) and Prayer of Spirit (1, level 60); Shadow
--- Protection (3, lasts 10 min) and Prayer of Shadow Protection (1, level 56);
--- Mark of the Wild (7) and Gift of the Wild (2, level 50). Like BUFFS, each
--- list holds the lowest rank: auras are matched by the spell's name and the
--- cast goes by name too, so a higher rank's ID is only a fallback (RANKS).
--- The lowest-rank IDs are the ones BUFFS already uses, or come from ElvUI's
--- Forever aura filters; Greater Blessings of Light (25890) and Sanctuary
--- (25899) only from another local addon. None of the new ones is verified in
--- game yet.
+-- Group buffs you can give, per class, checked against Forever 1.60.1.71346
+-- spell data (Divine Spirit is trained there, not a talent). Like BUFFS, each
+-- list holds the lowest rank: auras are matched by name and the cast goes by
+-- name too, so a higher rank's ID is only a fallback (RANKS). Greater Blessing
+-- of Light (25890) and Sanctuary (25899) are not confirmed in game yet.
 -- `single` and `group` are the one-target and the whole-group spell. `where`
 -- limits a family to some content, Shadow Protection only matters in raids.
 local RAID_ONLY = { raid = true }
@@ -221,15 +213,9 @@ local CONSUMABLES = {
 		auras = { 24799, 19711, 25941 },
 		reason = L["You are not Well Fed"],
 	},
-	-- Flasks, then the battle and guardian elixirs. The buff IDs are the spells
-	-- each item casts, read from the Forever 1.60.1.71346 item data
-	-- (ItemXItemEffect): Flasks of the Titans, Distilled Wisdom, Supreme Power
-	-- and Chromatic Resistance and Forever's four Natural flasks; the classic
-	-- elixirs (Mongoose, Giants, Brute Force, Greater Agility, Greater Arcane,
-	-- Shadow Power, Frost Power, Sages, Greater Intellect, Superior Defense,
-	-- Lesser Fortitude, Mageblood, Major Troll's Blood); Elixir of Holy Power,
-	-- which replaced Greater Firepower on the same item; and Forever's crafted
-	-- elixirs. The Endless elixirs, low level world drops, are left out.
+	-- Flasks, then the battle and guardian elixirs. Buff IDs are the spells each
+	-- item casts (Forever 1.60.1.71346 ItemXItemEffect). The Endless elixirs,
+	-- low level world drops, are left out.
 	{
 		setting = "ReminderFlask",
 		default = false,

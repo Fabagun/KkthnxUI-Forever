@@ -68,13 +68,10 @@ local TWINKLE = {
 -- Never quite off: a lit bulb fades down to a soft glow, not to the dim glass.
 local DIM_ALPHA = 0.3
 
--- The game menu's snow scene is 384 x 192, in the top-left corner of a 512 x
--- 256 file, with the art on the bottom edge; the
--- flat underside of its snow ledge is 21.2 px up, the icicles below it. The
--- snow reaches the art's edges and the icicles hang from its outer 3 to 20
--- columns. Drawn SCENE_OVERHANG wider than the menu on each side, the snow
--- ends with the border's outer edge, so it lies on the menu like snow on a
--- roof and the icicles hang over the corners, not out in the air.
+-- The game menu's snow scene: 384 x 192 of art in the top-left corner of a
+-- 512 x 256 file. The underside of its snow ledge is 21.2 px up from the
+-- bottom, with icicles below. SCENE_OVERHANG past each side of the menu, the
+-- snow ends with the border and the icicles hang over the corners.
 local SCENE_WIDTH, SCENE_HEIGHT, SCENE_UNDERSIDE = 384, 192, 21.2
 local SCENE_OVERHANG = 5
 local SCENE_SINK = 1

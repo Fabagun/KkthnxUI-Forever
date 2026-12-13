@@ -60,8 +60,8 @@ function Module:EnableFilter()
 	-- the line. The verdict is kept per line ID so every window gets the same one.
 	local verdicts = {}
 	local lastSweep = 0
-	-- On Forever the sender is "First Surname", so the plain name never matched
-	-- and your own repeated line could be hidden. The GUID settles it first.
+	-- On Forever the sender is "First Surname", so the GUID is compared first;
+	-- your own repeated line is never hidden.
 	local player, surname = UnitName("player")
 	local fullName = player and surname and surname ~= "" and (player .. " " .. surname)
 	local playerGUID = UnitGUID("player")

@@ -27,7 +27,7 @@ local math_floor = math.floor
 -- The painted class icons: a 3 x 3 grid of 64 pixel icons on a 256 sheet,
 -- alphabetical, made by Tools/class-icons.py. They are stored at about the size
 -- a portrait is drawn, because UI textures get no mipmaps and a big icon
--- shrunk on screen turns jagged (128 was tried and looked rougher). Each square stops half a texel
+-- shrunk on screen turns jagged. Each square stops half a texel
 -- short of its cell edge, so filtering never picks up the next icon.
 local CLASS_ART_FILE = K.MediaFolder .. "Textures\\ClassIcons.tga"
 local CLASS_ART = {}

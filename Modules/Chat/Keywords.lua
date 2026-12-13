@@ -184,7 +184,7 @@ local function Filter(_, event, message, ...)
 		end
 	end
 	-- Your own line is never a mention. The GUID first, since on Forever the
-	-- sender is "First Surname" and the plain name never matched it.
+	-- sender is "First Surname", not the plain name.
 	if hit then
 		local guid = select(11, ...)
 		if guid and not IsSecret(guid) and guid == UnitGUID("player") then

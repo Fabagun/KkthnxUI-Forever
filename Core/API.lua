@@ -246,12 +246,10 @@ function K.FitCountText(fontString, width)
 	end
 end
 
--- Every number the UI shows is shortened from 1,000 up: 1234 reads 1.2K, 3000
--- reads 3K, then whole thousands from 100K, and the same for millions and
--- billions. A fraction of zero is left off. Health is a secret number on this
--- client, so this goes through the game's AbbreviateNumbers, which accepts
--- secrets, with our own breakpoints. Built and checked once, and if the client
--- turns the options down the plain call is used instead.
+-- Numbers shorten from 1,000: 1234 reads 1.2K, 3000 reads 3K, whole thousands
+-- from 100K, the same for millions and billions. Health is a secret number, so
+-- this uses the game's AbbreviateNumbers (it accepts secrets) with our own
+-- breakpoints, or the plain call if the client rejects them.
 local abbreviateOptions
 -- Korean and Chinese count in ten thousands (만, 万), and the game's labels
 -- there follow that, so those clients keep the game's own shortening.
@@ -417,13 +415,10 @@ Pixel.ReadScreen()
 Pixel.mult = Pixel.perfect / (UIParent and UIParent:GetScale() or 1)
 K.Mult = Pixel.mult
 
--- Ideal pixel perfect scale: a whole number of physical pixels per UI unit.
--- One pixel per unit (perfect) up to a screen height of 1920. Taller screens
--- would need a scale under the 0.4 floor, and clamping to 0.4 made one unit
--- 1.125 pixels at 4K, so edges fell between pixels and looked soft. There the
--- fewest whole pixels per unit that keep the scale at 0.4 or more are used:
--- 2 at 4K (0.711, the same size on screen as 1080p) and 5K, 3 at 8K. Blizzard's
--- own shop window scales up on high DPI screens by whole steps the same way.
+-- Pixel perfect scale: a whole number of physical pixels per UI unit. One per
+-- unit up to a screen height of 1920. Taller screens would need a scale under
+-- the 0.4 floor, so they use the fewest whole pixels per unit that keep it at
+-- 0.4 or more: 2 at 4K (0.711, the same size on screen as 1080p) and 5K, 3 at 8K.
 function Pixel.BestScale()
 	local perfect = Pixel.perfect
 	if perfect < 0.4 then
@@ -433,7 +428,6 @@ function Pixel.BestScale()
 	return min(perfect, 1.15)
 end
 
--- Recalculate mult for the scale UIParent is given.
 function Pixel.UpdateMult()
 	local uiScale = (C.General and C.General.UIScale) or Pixel.BestScale()
 	Pixel.mult = Pixel.perfect / (uiScale ~= 0 and uiScale or 1)
@@ -442,9 +436,8 @@ end
 
 -- Snap a value to the nearest whole number of physical pixels, at least one,
 -- the way Blizzard's PixelUtil.GetNearestPixelSize rounds. The sign is put back
--- afterwards so opposite edges stay symmetric. Rounding down instead lost a
--- whole pixel whenever a pixel was a hair bigger than a unit: at scale 0.71 on
--- 1080p a 12 unit border is 11.98 pixels and was drawn as 11.
+-- afterwards so opposite edges stay symmetric. Nearest, not down: at scale 0.71
+-- on 1080p a 12 unit border is 11.98 pixels, which must draw as 12.
 function Pixel.Scale(value)
 	if value == 0 then
 		return 0

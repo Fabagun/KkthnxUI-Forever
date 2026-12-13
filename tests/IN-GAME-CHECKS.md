@@ -1,12 +1,12 @@
 # In-game checks for the 1.1.13 features
 
-The headless tests prove the logic and that the addon boots. These are the things only the live client can answer.
+The headless tests check the logic against a fake client and that the addon boots. These are the things only the live client can answer.
 Run `/console scriptErrors 1` and `/console taintLog 1` first; check `Logs/taint.log` for KkthnxUI after.
 
 ## Quick `/dump` answers (settle several unknowns at once)
 - `/run local a,b=UnitInRange("party1") print(issecretvalue(a),issecretvalue(b),a,b)` (in a party)
 - `/dump LOOT_ROLL_NEED, LOOT_ROLL_GREED, LOOT_ROLL_PASSED, LOOT_ROLL_WON, LOOT_ROLL_ROLLED_NEED` (do these strings exist?)
-- `/dump C_Spell.GetSpellName(25898), C_Spell.GetSpellName(25890), C_Spell.GetSpellName(25899)` (Greater Blessing IDs; the full unverified list is in the Reminders handoff)
+- `/dump C_Spell.GetSpellName(25898), C_Spell.GetSpellName(25890), C_Spell.GetSpellName(25899)` (Greater Blessing IDs)
 - `/dump C_Map.GetMapLevels(C_Map.GetBestMapForUnit("player"))` (AFK zone-level fact)
 - `/dump select(2, UnitCreatureType("target"))` on a totem (expect 11)
 
@@ -147,7 +147,7 @@ Run `/console scriptErrors 1` and `/console taintLog 1` first; check `Logs/taint
 ## Auto quest review fixes (2026-12-13)
 
 - `/console scriptErrors 1`, then talk to quest NPCs: no error about QuestIsDaily or QuestIsWeekly.
-- Hold Shift as you right-click an NPC, let go, click a quest: its page opens and is NOT accepted. Close it, talk again without Shift: it is accepted.
+- Hold Shift as you right-click an NPC, let go, click a quest: its page opens and the quest is not accepted. Close it, talk again without Shift: it is accepted.
 - Reward choice with Reward Mode on Take: plate and cloth choices on a warrior: nothing is taken, the best seller is marked, you pick. Talk to the NPC again: that quest is not selected for you, the others still are. Choices that are not gear (potions, bags): the best seller is taken.
 - A quest that flags you for PvP: its page stays open for you, Blizzard's warning shows when you accept.
 - Cloth donation (repeatable, never in your log) with Repeatable off: it is not handed in.

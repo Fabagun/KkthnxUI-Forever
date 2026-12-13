@@ -1210,8 +1210,8 @@ function Module:BagsSettled()
 	end
 end
 
--- An item the client had not loaded yet drew without its stack size, type or
--- bind tag. Once that item's data arrives, one more pass draws it right. Only
+-- An item the client has not loaded draws without its stack size, type or bind
+-- tag. Once that item's data arrives, one more pass draws it right. Only
 -- for the items a pass was waiting on, so other addons' lookups, and an item
 -- that never answers, cost nothing here.
 Module.pendingItems = {}

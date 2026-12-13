@@ -284,7 +284,7 @@ local function BagOptionsMenu(self)
 end
 
 -- A right click with nothing on the cursor opens the bag options. With an item
--- on the cursor, any click swaps the bag, as before.
+-- on the cursor, any click swaps the bag.
 local function BagClick(self, mouse)
 	if mouse == "RightButton" and not CursorHasItem() then
 		GameTooltip:Hide()

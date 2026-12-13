@@ -85,7 +85,6 @@ function K.ApplyGradient(texture, name, alpha)
 	texture:SetGradient(g[1], CreateColor(g[2], g[3], g[4], a), CreateColor(g[5], g[6], g[7], a))
 end
 
--- Repaint every panel after the backdrop colour changed.
 function K.RefreshBackdropColor()
 	local orientation = K.Gradients.panel[1]
 	local r1, g1, b1, r2, g2, b2 = PanelStops()
@@ -414,8 +413,7 @@ function K.SkinCheckBox(check)
 	end
 
 	-- Checked but disabled: the game's grey minimal mark, as its own windows use,
-	-- in place of the template's old yellow one. The same size and spot as the
-	-- green mark so the two line up. Without the atlas, the green mark greyed out.
+	-- covering the same spot as the green mark. Without the atlas, the green mark greyed out.
 	local disabled = check.GetDisabledCheckedTexture and check:GetDisabledCheckedTexture()
 	if not disabled and check.SetDisabledCheckedTexture then
 		disabled = check:CreateTexture(nil, "OVERLAY", nil, 7)
@@ -426,10 +424,8 @@ function K.SkinCheckBox(check)
 		disabled:SetDrawLayer("OVERLAY", 7)
 		disabled:ClearAllPoints()
 		if hasAtlas then
-			-- The minimal mark has more empty room in its atlas than the green one
-			-- and sits up and right in it: at 22 it drew 14 px wide against the
-			-- green 18, its middle 2 px higher and further right. Drawn 1.3 times
-			-- larger and set back by that offset, it covers the green mark.
+			-- The minimal atlas has more padding and sits up and right in it, so
+			-- it is drawn 1.3 times larger and offset to cover the green mark.
 			disabled:SetAtlas("checkmark-minimal-disabled", true)
 			disabled:SetVertexColor(1, 1, 1, 1)
 			disabled:SetPoint("CENTER", check, "CENTER", -0.5, -0.5)

@@ -54,7 +54,7 @@ Facts.CATEGORIES = {
 }
 
 -- category, text, and for class tips the class files it is meant for.
--- Sources are noted per group; the handoff lists the entry ids.
+-- Sources are noted per group.
 Facts.LIST = {
 	-- Dungeons and raids (thott.bot topic:dungeons-raids, instance entries).
 	{ category = "places", text = L["The Deadmines entrance is in Westfall, and you can go in from level 10."] },
@@ -144,7 +144,7 @@ Facts.LIST = {
 	{ category = "professions", text = L["Transmute: Arcanite turns a Thorium Bar and an Arcane Crystal into an Arcanite Bar. It needs a Philosopher's Stone."] },
 	{ category = "professions", text = L["The Arcanite transmute has a long cooldown, shared with the other transmutes in its group."] },
 	{ category = "professions", text = L["Recipe: Transmute Arcanite needs Alchemy 275. Alchemist Pestlezugg in Tanaris sells it."] },
-	{ category = "professions", text = L["Arcanite Bars go into 58 Blacksmithing recipes, so alchemists rarely lack buyers."] },
+	{ category = "professions", text = L["Arcanite Bars go into 58 Blacksmithing recipes."] },
 	{ category = "professions", text = L["Tailors purify 2 Felcloth into 1 Mooncloth at a moonwell, on a long cooldown."] },
 	{ category = "professions", text = L["Pattern: Mooncloth needs Tailoring 230."] },
 	{ category = "professions", text = L["Dark Iron Bars take 8 Dark Iron Ore each and can only be smelted at the Black Forge."] },
@@ -219,8 +219,8 @@ Facts.LIST = {
 	{ category = "forever", text = L["The Riverglades is a Forever zone with quests for both factions, for levels 36 to 47."] },
 	{ category = "forever", text = L["Characters in Forever carry a surname as well as a first name."] },
 
-	-- Class tips. Few could be checked this time (see the handoff); the
-	-- weighting works the same for however many there are.
+	-- Class tips. Only tips that could be checked are listed; the weighting
+	-- works the same for however many there are.
 	{ category = "class", class = { "WARRIOR", "PALADIN" }, text = L["Lorekeeper Lydros in Dire Maul starts The Forging of Quel'Serrar, a level 60 quest for warriors and paladins."] },
 	{ category = "class", class = "SHAMAN", text = L["Forever gives shamans a totem bar with one slot for each element: earth, fire, water and air."] },
 	{ category = "class", class = "HUNTER", text = L["Hover your pet's happiness icon to see its mood, how much damage it is doing and which foods it eats."] },

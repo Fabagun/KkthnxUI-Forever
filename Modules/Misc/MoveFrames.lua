@@ -57,10 +57,9 @@ local IsSecret = K.IsSecret
 --   "parent"  the frame moves its parent
 --   "Path"    the frame moves the named frame ("Name" or "Name.key.key")
 --
--- Every name here was confirmed to exist in the Forever client on 2026-11-16 by
--- loading its Blizzard addon and resolving it, except the Legacy window and the
--- guild rename window, added 2026-12-12 from the Forever UI source (both
--- register as UI panels there; Blizzard_LegacySystem loads only on Forever).
+-- Every name here exists in the Forever 1.60.1 client: checked by loading its
+-- Blizzard addon and resolving it, or for the Legacy and guild rename windows,
+-- from the Forever UI source (Blizzard_LegacySystem loads only on Forever).
 -- Retail windows whose addon the client refuses to load (the dungeon finder,
 -- Encounter Journal, keystones, PvP queue, landing page) are not listed, and
 -- neither is the retail stable or profession book, which Forever does not

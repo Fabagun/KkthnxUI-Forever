@@ -50,8 +50,7 @@ end
 -- inside the frame edge, about 0.4 units in, so a border never covers more of
 -- an icon in one style than another. KkthnxUI's 6 px band at 12 does that with
 -- offset 4. The beveled AzeriteUI band is twice as wide (12 px, inner edge at
--- px 24.5): at 12 it drew 4.5 units thick and its dark inner bevel covered
--- an icon by over a unit, so it draws at 10 with offset 3, 3.6 units thick.
+-- px 24.5), so it draws at 10 with offset 3, 3.6 units thick.
 local STYLES = {
 	KkthnxUI = { size = 12, offset = -4, gold = { 0.96, 0.709, 0.384, 1 } }, -- band 0.53
 	KkthnxUI_Pixel = { size = 12, offset = -4, gold = { 0.586, 0.433, 0.234, 1 } }, -- band 0.87

@@ -42,15 +42,11 @@ local GAP = 6
 -- The buttons that take a place on the bar, rebuilt on each layout.
 local shown = {}
 
--- Right click dismisses a slot's totem through the game's secure destroytotem
--- action, since a script call to DestroyTotem is blocked. That runs on a small
--- secure button of ours laid over each totem button, never on the game's own:
--- setting an attribute on the stock button ran its handler from our code, and
--- for an element not learned yet that left the button's action field tainted
--- for the session, so its right click was blocked once the element was learned.
--- The overlay takes only the right button. A left click passes through to the
--- stock button, and pointer movement too, so its tooltip and flyout arrow
--- still show. Made and set out of combat only.
+-- Right click dismisses a slot's totem through the secure destroytotem action
+-- (a script call to DestroyTotem is blocked), on a secure overlay of ours:
+-- touching the stock button taints its action for the session. The overlay
+-- takes only the right button; left clicks and the pointer pass through, so
+-- the tooltip and flyout still work. Made and set out of combat only.
 local destroyOf = setmetatable({}, { __mode = "k" })
 
 local function DestroyButton(button)
