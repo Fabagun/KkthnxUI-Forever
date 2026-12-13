@@ -52,7 +52,15 @@ function Module:HandleGossipSkip()
 		return
 	end
 
+	-- Text Blizzard wants read (ForceGossip), and an option the game already
+	-- picks by itself when it stands alone, are left to Blizzard.
+	if C_GossipInfo.ForceGossip and C_GossipInfo.ForceGossip() then
+		return
+	end
 	local option = options[1]
+	if option.selectOptionWhenOnlyOption then
+		return
+	end
 	local optionID = option.gossipOptionID
 	if not optionID or IsSecret(optionID) then
 		return
@@ -62,9 +70,10 @@ function Module:HandleGossipSkip()
 		return
 	end
 
-	-- Inside a raid a lone option is often a story or pull trigger, so leave it.
+	-- In a dungeon or raid a lone option is often an event, an escort or a pull
+	-- trigger, so leave it.
 	local _, instanceType = GetInstanceInfo()
-	if instanceType == "raid" then
+	if instanceType == "raid" or instanceType == "party" then
 		return
 	end
 

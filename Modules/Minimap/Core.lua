@@ -40,7 +40,13 @@ local function HideBlizzardBits()
 	Banish(_G.GameTimeFrame) -- calendar button
 	Banish(_G.TimeManagerClockButton) -- clock
 	Banish(_G.MinimapCompassTexture)
-	Banish(_G.AddonCompartmentFrame)
+	-- The rotated-map ring, shown by Blizzard's UpdateMinimapConfig.
+	Banish(_G.MinimapCompassTextureUnderlay)
+	-- The addon compartment is hidden but keeps its events: it builds its list of
+	-- addons on PLAYER_ENTERING_WORLD, and our right-click menu offers that list.
+	if _G.AddonCompartmentFrame then
+		_G.AddonCompartmentFrame:SetParent(K.HiddenParent)
+	end
 	-- Retail hangs the zoom buttons off the map itself. The old MinimapZoomIn and
 	-- MinimapZoomOut globals are gone, so banishing those did nothing.
 	Banish(Minimap.ZoomIn)
@@ -314,12 +320,37 @@ function Module:OnEnable()
 	local db = C.Minimap
 	local size = db.Size
 
-	-- Square mask for a clean bordered look.
+	-- Square mask for a clean bordered look. Blizzard puts its round mask back
+	-- every time Rotate Minimap is changed (UpdateMinimapConfig), so it is set
+	-- again after that runs.
 	if db.Square and Minimap.SetMaskTexture then
 		Minimap:SetMaskTexture(C.Media.Textures.White8x8)
+		local cluster = _G.MinimapCluster
+		if cluster and cluster.UpdateMinimapConfig then
+			hooksecurefunc(cluster, "UpdateMinimapConfig", function()
+				Minimap:SetMaskTexture(C.Media.Textures.White8x8)
+			end)
+		end
 	end
 
 	Minimap:SetSize(size, size)
+
+	-- The map is still inside Blizzard's minimap container, which Edit Mode's
+	-- minimap Size setting scales. Our size and mover decide how big it is, so
+	-- the map takes the opposite scale and stays the size the mover shows.
+	local container = _G.MinimapCluster and _G.MinimapCluster.MinimapContainer
+	local function KeepSize()
+		local scale = container and container:GetScale() or 1
+		if scale and scale > 0 then
+			Minimap:SetScale(1 / scale)
+		end
+	end
+	if container then
+		KeepSize()
+		if _G.EventRegistry then
+			_G.EventRegistry:RegisterCallback("Minimap.OnScaleUpdated", KeepSize, self)
+		end
+	end
 
 	-- Position through a mover so it lands where the user put it, defaulting to
 	-- the top right corner like the original layout.
@@ -330,7 +361,8 @@ function Module:OnEnable()
 
 	-- Border in the KkthnxUI style, optional.
 	if db.ShowBorder ~= false then
-		K.CreateBorder(Minimap)
+		-- Kept off the frame: Minimap is Blizzard's, so no field goes on it.
+		K.CreateBorder(Minimap, nil, nil, true)
 	end
 
 	-- Mouse wheel zoom, the right-click menu is wired up in Tracking.lua.

@@ -60,6 +60,7 @@ local CreateFrame = CreateFrame
 local InCombatLockdown = InCombatLockdown
 local UnitCanAttack = UnitCanAttack
 local UnitExists = UnitExists
+local UnitGUID = UnitGUID
 local UnitIsUnit = UnitIsUnit
 local UnitRace = UnitRace
 
@@ -148,6 +149,10 @@ local ITEMS = {
 local harm, help = {}, {}
 local interact -- picked for the player's race on first scan
 local strikes = {} -- spellID -> count, kept across rescans for the session
+-- spellID -> the last unit it was struck on. A caller polls many times a
+-- second, so one bad answer about one unit is one strike, not one per poll.
+local struckOn = {}
+local current -- GUID of the unit GetRange is asking about, nil when unreadable
 local answers = {} -- spellID -> last answer
 local interactIn = {} -- interact index -> last answer
 local dirty = true
@@ -424,6 +429,11 @@ end
 
 local function Strike(id)
 	answers[id] = nil
+	-- No readable GUID, or already struck on this unit: drop the answer only.
+	if not current or struckOn[id] == current then
+		return
+	end
+	struckOn[id] = current
 	strikes[id] = (strikes[id] or 0) + 1
 	if strikes[id] >= STRIKES then
 		dirty = true
@@ -432,14 +442,25 @@ end
 
 -- Drop every plain spell that cannot be right given the bounds: a yes from a
 -- spell shorter than lo, or a no from a spell that reaches hi. Each one gets
--- a strike. Returns whether any was dropped.
-local function StrikeLiars(list, lo, hi, checkYes, checkNo)
+-- a strike. Returns whether any was dropped. With spareYes, a yes is only
+-- dropped: lo then rests on the interact checks, which measure centre to
+-- centre, while spells reach the target's edge, so a large boss or dragon
+-- answers yes to melee from well past the interact distance. That yes is
+-- right, and striking it retired every melee spell within a fight.
+local function StrikeLiars(list, lo, hi, checkYes, checkNo, spareYes)
 	local struck = false
 	for i = 1, #list do
 		local probe = list[i]
 		local result = answers[probe.key]
 		if probe.min == 0 and result ~= nil then
-			if (checkYes and result and probe.max < lo) or (checkNo and not result and hi and probe.max >= hi) then
+			if checkYes and result and probe.max < lo then
+				if spareYes then
+					answers[probe.key] = nil
+				else
+					Strike(probe.key)
+				end
+				struck = true
+			elseif checkNo and not result and hi and probe.max >= hi then
 				Strike(probe.key)
 				struck = true
 			end
@@ -459,7 +480,7 @@ local function Settle(list)
 	while hi and hi <= lo do
 		local struck
 		if loFromInteract then
-			struck = StrikeLiars(list, lo + 0.001, hi, true, false)
+			struck = StrikeLiars(list, lo + 0.001, hi, true, false, true)
 		elseif hiFromInteract then
 			struck = StrikeLiars(list, lo, hi, false, true)
 		else
@@ -490,7 +511,7 @@ local function Settle(list)
 	-- Bounds agree. A split bucket gave nothing, but the bounds may now prove
 	-- which side of it lied. Those get a strike, and the bucket counts again
 	-- if what is left agrees.
-	if StrikeLiars(list, lo, hi, true, true) then
+	if StrikeLiars(list, lo, hi, true, true, loFromInteract) then
 		lo, hi = Bounds(list)
 		if hi and hi <= lo then
 			return nil
@@ -518,6 +539,10 @@ function Kit.GetRange(unit)
 	wipe(answers)
 	if not UnitExists(unit) then
 		return nil
+	end
+	current = UnitGUID(unit)
+	if not Readable(current) then
+		current = nil
 	end
 	-- Secret while unit comparison is restricted. Unknown is asked like anyone
 	-- else, the probes then answer or not.

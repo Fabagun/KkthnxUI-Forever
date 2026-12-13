@@ -148,7 +148,7 @@ local function UpdateDistance(clamped)
 	if distance ~= shownDistance then
 		shownDistance = distance
 		local range = _G.IN_GAME_NAVIGATION_RANGE or "%s yds"
-		text:SetText(format(range, distance < 1000 and tostring(distance) or _G.AbbreviateNumbers(distance)))
+		text:SetText(format(range, K.ShortValue(distance)))
 	end
 	text:Show()
 end

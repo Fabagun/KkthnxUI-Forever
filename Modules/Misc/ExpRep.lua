@@ -54,9 +54,6 @@ local UnitHonorLevel = UnitHonorLevel
 local UnitExists = UnitExists
 local InCombatLockdown = InCombatLockdown
 local C_Timer = C_Timer
-local UIFrameFadeIn = UIFrameFadeIn
-local UIFrameFadeOut = UIFrameFadeOut
-local UIFrameFadeRemoveFrame = UIFrameFadeRemoveFrame
 local hooksecurefunc = hooksecurefunc
 local IsSecret = K.IsSecret
 
@@ -244,23 +241,58 @@ local function FadeForced()
 	return false
 end
 
--- Blizzard's fade calls Show on the frame, so fading a bar that has nothing to
--- show would bring it back empty on a target change or a fight.
+-- Our own fade, not Blizzard's UIFrameFadeIn/Out. Those add the frame to the
+-- one shared FADEFRAMES list that also fades the chat tabs and the quest frame,
+-- so an addon call there spreads taint to them. A frame of our own steps the
+-- alpha instead, and only while a fade runs. It never calls Show, so a bar with
+-- nothing to show stays hidden.
+local fader, fadeFrom, fadeTo, fadeTime
+
+local function FadeStep(self, elapsed)
+	fadeTime = fadeTime + elapsed
+	local t = fadeTime / FADE_DURATION
+	if t >= 1 or not bar then
+		if bar then
+			bar:SetAlpha(fadeTo)
+		end
+		self:SetScript("OnUpdate", nil)
+		return
+	end
+	bar:SetAlpha(fadeFrom + (fadeTo - fadeFrom) * t)
+end
+
+local function StopFade()
+	if fader then
+		fader:SetScript("OnUpdate", nil)
+	end
+end
+
+local function FadeBarTo(alpha)
+	if not (bar and bar:IsShown()) then
+		return
+	end
+	local from = bar:GetAlpha()
+	if math.abs(from - alpha) < 0.01 then
+		StopFade()
+		bar:SetAlpha(alpha)
+		return
+	end
+	fader = fader or CreateFrame("Frame")
+	fadeFrom, fadeTo, fadeTime = from, alpha, 0
+	fader:SetScript("OnUpdate", FadeStep)
+end
+
 local function FadeBarIn()
 	if hideTimer then
 		hideTimer:Cancel()
 	end
 	hideTimer = nil
-	if bar and bar:IsShown() then
-		UIFrameFadeIn(bar, FADE_DURATION, bar:GetAlpha(), 1)
-	end
+	FadeBarTo(1)
 end
 
 local function FadeBarOut()
 	hideTimer = nil
-	if bar and bar:IsShown() then
-		UIFrameFadeOut(bar, FADE_DURATION, bar:GetAlpha(), (C.ExpRep.FadeOpacity or 0) / 100)
-	end
+	FadeBarTo((C.ExpRep.FadeOpacity or 0) / 100)
 end
 
 local function ApplyFadeState()
@@ -278,9 +310,7 @@ local function ApplyFadeState()
 	hideTimer = nil
 
 	if not C.ExpRep.Fade then
-		if UIFrameFadeRemoveFrame then
-			UIFrameFadeRemoveFrame(bar)
-		end
+		StopFade()
 		bar:SetAlpha(1)
 		return
 	end
@@ -327,10 +357,18 @@ end
 -- ---------------------------------------------------------------------------
 -- XP waiting in the quest log: the reward of every quest that is ready to hand
 -- in. A quest the game gives no XP figure for counts as nothing.
+-- The total is kept until the quest log or the level changes (questsDirty), so
+-- an XP tick or a reputation change does not walk the whole log again.
+local questsDirty, questTotal, questCount = true, 0, 0
+
 local function CompletedQuestXP()
 	if not C.ExpRep.QuestXP or not _G.GetQuestLogRewardXP then
 		return 0, 0
 	end
+	if not questsDirty then
+		return questTotal, questCount
+	end
+	questsDirty = false
 	local total, count = 0, 0
 	for index = 1, C_QuestLog.GetNumQuestLogEntries() do
 		local info = C_QuestLog.GetInfo(index)
@@ -343,6 +381,7 @@ local function CompletedQuestXP()
 			end
 		end
 	end
+	questTotal, questCount = total, count
 	return total, count
 end
 
@@ -468,15 +507,18 @@ local function ShowExperience()
 	end
 	SetBarValues(bar.fill, 0, xpState.max, xpState.cur)
 
+	local showQuest = C.ExpRep.QuestXP and xpState.questXP and xpState.questXP > 0
+	-- Rested sits past the quest XP waiting in the log, not under it, so the
+	-- quest layer never covers it. Both are clamped to the end of the bar.
 	local showRested = C.ExpRep.ShowRested and xpState.rested and xpState.rested > 0
 	if showRested then
+		local start = xpState.cur + (showQuest and xpState.questXP or 0)
 		bar.rest:SetStatusBarColor(RESTED_COLOR[1], RESTED_COLOR[2], RESTED_COLOR[3], 0.6)
-		SetBarValues(bar.rest, 0, xpState.max, math_min(xpState.cur + xpState.rested, xpState.max))
+		SetBarValues(bar.rest, 0, xpState.max, math_min(start + xpState.rested, xpState.max))
 	end
 
 	bar.rest:SetShown(showRested)
 
-	local showQuest = C.ExpRep.QuestXP and xpState.questXP and xpState.questXP > 0
 	if showQuest then
 		local c = K.Colors.highlight
 		bar.quest:SetStatusBarColor(c[1], c[2], c[3], 0.55)
@@ -902,9 +944,28 @@ local EVENTS = {
 	"HONOR_XP_UPDATE",
 	"UI_SCALE_CHANGED",
 	"DISPLAY_SIZE_CHANGED",
+	"PLAYER_MAX_LEVEL_UPDATE",
+	"CVAR_UPDATE",
 }
 
-local function OnBarEvent(_, event)
+-- Events after which the quest XP total is worked out again.
+local QUEST_EVENTS = {
+	QUEST_LOG_UPDATE = true,
+	QUEST_FINISHED = true,
+	PLAYER_LEVEL_UP = true,
+	PLAYER_ENTERING_WORLD = true,
+}
+
+local function OnBarEvent(_, event, arg1)
+	if event == "CVAR_UPDATE" then
+		-- Only "show honor as experience" decides what this bar shows.
+		if type(arg1) ~= "string" or arg1:lower() ~= "showhonorasexperience" then
+			return
+		end
+	end
+	if QUEST_EVENTS[event] then
+		questsDirty = true
+	end
 	if event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
 		QueueBarUpdate(true)
 	else
@@ -1015,6 +1076,7 @@ local function RegisterBarEvents()
 end
 
 function Module:Refresh()
+	questsDirty = true
 	ApplyAppearance()
 	UpdateBar()
 end

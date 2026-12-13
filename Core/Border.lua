@@ -43,11 +43,20 @@ end
 -- by how bright that style's band reads on average, so the tinted band lands
 -- on the trim. A band too dark to reach it gets the same hue at full
 -- strength. Blank has no band, so its gold only shows on the hover glow.
+--
+-- size and offset place the band. Each cell is 32 px of art drawn size units
+-- square, reaching from offset units inside the frame edge outwards. They are
+-- chosen so the inner edge of every band (half its peak strength) lands just
+-- inside the frame edge, about 0.4 units in, so a border never covers more of
+-- an icon in one style than another. KkthnxUI's 6 px band at 12 does that with
+-- offset 4. The beveled AzeriteUI band is twice as wide (12 px, inner edge at
+-- px 24.5): at 12 it drew 4.5 units thick and its dark inner bevel covered
+-- an icon by over a unit, so it draws at 10 with offset 3, 3.6 units thick.
 local STYLES = {
-	KkthnxUI = { gold = { 0.96, 0.709, 0.384, 1 } }, -- band 0.53
-	KkthnxUI_Pixel = { gold = { 0.586, 0.433, 0.234, 1 } }, -- band 0.87
-	AzeriteUI = { gold = { 1, 0.738, 0.4, 1 } }, -- band 0.45
-	KkthnxUI_Blank = { gold = { 0.586, 0.433, 0.234, 1 } },
+	KkthnxUI = { size = 12, offset = -4, gold = { 0.96, 0.709, 0.384, 1 } }, -- band 0.53
+	KkthnxUI_Pixel = { size = 12, offset = -4, gold = { 0.586, 0.433, 0.234, 1 } }, -- band 0.87
+	AzeriteUI = { size = 10, offset = -3, gold = { 1, 0.738, 0.4, 1 } }, -- band 0.45
+	KkthnxUI_Blank = { size = 12, offset = -4, gold = { 0.586, 0.433, 0.234, 1 } },
 }
 
 -- The style is read when it is used, not when this file loads, because the
@@ -67,10 +76,15 @@ function K.GetBorderMedia(name)
 	return K.MediaFolder .. "Border\\" .. GetStyle() .. "\\" .. name .. ".tga"
 end
 
--- Every style draws at 12. (Older code meant the others to be 10, but it read
--- the style before the profile loaded, so they always drew at 12, and that is
--- the look they have.)
+-- The default size. The style's own size and offset are applied per border,
+-- read when the border is made, after the profile has loaded.
 K.BorderSize = 12
+
+-- Size and offset of the active style.
+function K.GetBorderMetrics()
+	local style = STYLES[GetStyle()]
+	return style.size, style.offset
+end
 K.BorderRegistry = {}
 
 local FALLBACK = { 1, 1, 1, 1 }
@@ -329,8 +343,9 @@ function K.CreateBorder(frame, drawLayer, subLevel, keepOffFrame, isAura)
 		frame[BORDER_KEY] = border
 	end
 
-	border:SetOffset(-4)
-	border:SetSize(K.BorderSize)
+	local size, offset = K.GetBorderMetrics()
+	border:SetOffset(offset)
+	border:SetSize(size)
 	border:SetTexture(K.GetBorderMedia("Border"))
 	-- Every border starts at the configured colour. Without this a border made
 	-- after the login refresh (a tooltip, a bag, a skinned window opened later)

@@ -101,15 +101,30 @@ end
 -- the window was recorded go to the main window. The lines that are still fresh
 -- seed the buffer with their original times, so a line ages out three days after
 -- it was said rather than three days after it was last replayed.
+-- A replayed player link still carries last session's chat line ID, which can
+-- name another line now, so the right-click menu could report the wrong one.
+-- Line ID 0 is no line.
+local function StaleLineIDs(text)
+	return (text:gsub("(|Hplayer:[^:|]+):%d+", "%1:0"))
+end
+
 local function Restore(saved)
 	if not saved or #saved == 0 then
 		return
 	end
+	local now = GetServerTime()
+	-- Restricted chat: nothing is replayed, but the fresh lines still seed the
+	-- buffer, or logging out would save this session's lines over them.
 	if GetCVarBool and GetCVarBool("addonChatRestrictionsForced") then
+		for _, line in ipairs(saved) do
+			if type(line) == "table" and type(line.text) == "string" and not IsSecret(line.text)
+				and (not line.t or (now - line.t) < MAX_AGE) then
+				buffer[#buffer + 1] = line
+			end
+		end
 		return
 	end
 
-	local now = GetServerTime()
 	local dividers = {}
 	local printed = {}
 	restoring = true
@@ -137,9 +152,9 @@ local function Restore(saved)
 							dividers[frame] = true
 							frame:AddMessage(" ")
 							local muted = K.Colors.muted
-							frame:AddMessage(K.ColorText("accent", (K.Title or "KkthnxUI") .. ":") .. " previous chat", muted[1], muted[2], muted[3])
+							frame:AddMessage(K.BrandText() .. ":" .. " previous chat", muted[1], muted[2], muted[3])
 						end
-						frame:AddMessage(line.text, line.r, line.g, line.b)
+						frame:AddMessage(StaleLineIDs(line.text), line.r, line.g, line.b)
 					end
 				end
 				if next(printed) then

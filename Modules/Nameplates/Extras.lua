@@ -200,7 +200,7 @@ local function SetPlateAlpha(frame, alpha)
 end
 
 -- Returns whether this plate still needs polling.
-local function ApplyRange(frame)
+local function ApplyRange(frame, probes)
 	local unit = frame.unit
 	if not unit then
 		return false
@@ -213,7 +213,7 @@ local function ApplyRange(frame)
 	end
 	local inRange, secret, hasSecret
 	if attackable == true and not isTarget then
-		inRange, secret, hasSecret = Module.ProbeRange(unit)
+		inRange, secret, hasSecret = Module.ProbeRange(unit, probes)
 	end
 	if hasSecret then
 		-- The game's answer goes straight to the frame. Forget the cached alpha so
@@ -228,9 +228,11 @@ end
 
 local function Tick()
 	RefreshTargetPlate()
+	-- The probe list depends only on class and form, so it is read once a tick.
+	local probes = ActiveProbes()
 	local any = false
 	for frame in next, activePlates do
-		if frame.unit and frame:IsVisible() and ApplyRange(frame) then
+		if frame.unit and frame:IsVisible() and ApplyRange(frame, probes) then
 			any = true
 		end
 	end
@@ -520,8 +522,7 @@ end
 
 -- A unit with no power at all (most beasts read 0 max mana) gets no empty bar.
 -- The max can be secret, and then the bar stays as oUF left it.
-local function PostUpdatePower(element, unit)
-	local top = UnitPowerMax(unit)
+local function PostUpdatePower(element, _, _, _, top)
 	if not IsSecret(top) and top == 0 then
 		element:Hide()
 	end

@@ -185,7 +185,7 @@ function Module:BuildReport()
 	local cleanLabel = frame:CreateFontString(nil, "OVERLAY")
 	K.SetFont(cleanLabel, 12, K.FontOutlineStyle())
 	cleanLabel:SetPoint("LEFT", clean, "RIGHT", 4, 0)
-	cleanLabel:SetText(L["Bug still happens with only KkthnxUI enabled"])
+	cleanLabel:SetText(L["Bug still happens with only KkthnxUI Forever enabled"])
 	frame.cleanCheck = clean
 	y = y - 28
 
@@ -309,12 +309,12 @@ function Module:Compose(happened, steps, expected, errorText, extra, cleanOnly)
 		"_(attach on GitHub if you have any)_",
 		"",
 		"**Your setup**",
-		format("- KkthnxUI: %s (build %s)", K.Version or "?", K.Build or "?"),
+		format("- KkthnxUI Forever: %s (build %s)", K.Version or "?", K.Build or "?"),
 		-- The client build number, since a game patch can change behaviour while the
 		-- version and interface number stay the same.
 		format("- Game: %s %s build %s (interface %s)", flavor, version or "?", build or "?", tocversion or "?"),
 		format("- Locale: %s", GetLocale() or "?"),
-		format("- Bug still happens with only KkthnxUI enabled: %s", cleanOnly and "yes" or "no"),
+		format("- Bug still happens with only KkthnxUI Forever enabled: %s", cleanOnly and "yes" or "no"),
 		"",
 		"**Anything else**",
 		orBlank(extra),

@@ -25,6 +25,7 @@ tram;Ironforge, Deeprun Tram;1455;0.7650;0.5100;0;-4838.32;-1318.42;A
 # has no entrance point for any of them, so each is captured at its portal.
 dungeon;Ruins of Lordaeron;1458;0.7175;0.1142;0;1804.86;184.85
 dungeon;City of Dalaran;1421;0.6930;0.4556;0;391.11;539.56
+dungeon;City of Dalaran;1416;0.0871;0.5940;0;391.11;539.56
 dungeon;Excavation Site: Wetlands;1437;0.4804;0.5648;0;-3704.58;-2376.16
 dungeon;The Shaper's Terrace;1449;0.4820;0.0562;1;-6105.39;-1250.04
 dungeon;Krol'dok Stronghold;2548;0.3745;0.3696;0;-7661.84;-3708.08

@@ -274,6 +274,11 @@ local whisperBlocking = false
 -- application or listing, since its leaders and applicants are strangers on
 -- purpose. A GM, and a sender that cannot be read, always get through.
 local function IsStrangerWhisper(sender, flags, guid)
+	-- Called from a raw event handler, which Blizzard's filter gate does not
+	-- guard, so a secret flag must not be compared.
+	if IsSecret(flags) then
+		return false
+	end
 	if flags == "GM" or flags == "DEV" then
 		return false
 	end

@@ -24,6 +24,7 @@
 	<Script file="Core\Movers.lua" />
 	<Script file="Core\Questie.lua" />
 	<Script file="Core\BlizzardFixes.lua" />
+	<Script file="Core\BlizzardFonts.lua" />
 	<Script file="Core\Core.lua" />
 
 	<!-- Config GUI -->

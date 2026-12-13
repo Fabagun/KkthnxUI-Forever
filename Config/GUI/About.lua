@@ -237,7 +237,7 @@ function GUI.CustomPanels.About(parent)
 
 	local title = Text(hero, 22, nil, "OUTLINE")
 	title:SetPoint("TOPLEFT", logo, "TOPRIGHT", 16, -2)
-	title:SetText("|cff5c8bcfKkthnxUI|r |cffbea272Forever|r")
+	title:SetText(K.BrandText())
 
 	local tagline = Text(hero, 12, MUTED)
 	tagline:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -6)

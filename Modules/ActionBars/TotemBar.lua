@@ -42,6 +42,35 @@ local GAP = 6
 -- The buttons that take a place on the bar, rebuilt on each layout.
 local shown = {}
 
+-- Right click dismisses a slot's totem through the game's secure destroytotem
+-- action, since a script call to DestroyTotem is blocked. That runs on a small
+-- secure button of ours laid over each totem button, never on the game's own:
+-- setting an attribute on the stock button ran its handler from our code, and
+-- for an element not learned yet that left the button's action field tainted
+-- for the session, so its right click was blocked once the element was learned.
+-- The overlay takes only the right button. A left click passes through to the
+-- stock button, and pointer movement too, so its tooltip and flyout arrow
+-- still show. Made and set out of combat only.
+local destroyOf = setmetatable({}, { __mode = "k" })
+
+local function DestroyButton(button)
+	local overlay = destroyOf[button]
+	if overlay then
+		return overlay
+	end
+	overlay = CreateFrame("Button", nil, button, "SecureActionButtonTemplate")
+	overlay:SetAllPoints(button)
+	overlay:RegisterForClicks("RightButtonUp")
+	overlay:SetPassThroughButtons("LeftButton")
+	overlay:SetPropagateMouseMotion(true)
+	overlay:SetAttribute("type", "destroytotem")
+	-- Registered for the release, so it must act on the release whatever the
+	-- game's "cast on key down" setting says.
+	overlay:SetAttribute("useOnKeyDown", false)
+	destroyOf[button] = overlay
+	return overlay
+end
+
 -- Whether this character gets the game's totem bar at all. DisableBlizzard asks
 -- before our bar exists, because the stock broadcasters have to stay registered
 -- for the totem buttons from the start: nothing of ours can register them again
@@ -137,15 +166,9 @@ function Module:LayoutTotemBar()
 	end
 
 	-- Action button N belongs to slot position N on its page, as the stock update
-	-- pairs them.
-	-- Right click dismisses the slot's totem through the game's own secure
-	-- destroytotem action, since a script call to DestroyTotem is blocked. The
-	-- game sets each button's ID to its page offset plus the element slot, so
-	-- the slot comes from the ID, and changes only when an element is learned.
-	-- The attribute change runs the button's own handler in the game's secure
-	-- context, the same way SecureHandlerWrapScript works from addon code, so
-	-- nothing it writes carries our taint. Attributes are only set when they
-	-- differ, so a layout pass with nothing new runs no handler at all.
+	-- pairs them. The game sets each button's ID to its page offset plus the
+	-- element slot, so the slot for its right click comes from the ID, and an ID
+	-- of 0 (element not learned) gets no overlay to click.
 	for i = 1, NUM_ACTION_BUTTONS do
 		local button = ActionButton(i)
 		button:SetSize(size, size)
@@ -153,14 +176,12 @@ function Module:LayoutTotemBar()
 		button:SetAllPoints(SlotButton((i - 1) % NUM_SLOTS + 1))
 
 		local id = button:GetID()
-		local kind = (id and id > 0) and "destroytotem" or nil
-		local slot = kind and ((id - 1) % NUM_SLOTS + 1) or nil
-		if button:GetAttribute("type2") ~= kind then
-			button:SetAttribute("type2", kind)
+		local slot = (id and id > 0) and ((id - 1) % NUM_SLOTS + 1) or nil
+		local overlay = DestroyButton(button)
+		if overlay:GetAttribute("totem-slot") ~= slot then
+			overlay:SetAttribute("totem-slot", slot)
 		end
-		if button:GetAttribute("totem-slot") ~= slot then
-			button:SetAttribute("totem-slot", slot)
-		end
+		overlay:SetShown(slot ~= nil)
 	end
 
 	local mover = bar.KKUI_Mover

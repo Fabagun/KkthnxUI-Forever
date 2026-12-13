@@ -235,6 +235,10 @@ function Module:UpdateBar(key)
 
 	self.Kit:SetFlyoutDirection(bar, self:GetFlyoutDirection(bar, cfg))
 	self:SetupFade(bar, cfg)
+	-- The button count may have changed which keys this bar should hold.
+	if self.bindingsReady then
+		self:ReassignBindings()
+	end
 end
 
 -- Which way a flyout opens from this bar, chosen the way the stock bars do it:
@@ -274,9 +278,14 @@ function Module:ReassignBindings()
 		local bar = self.bars[def.key]
 		if bar and def.bindName then
 			ClearOverrideBindings(bar)
+			-- Only the buttons the bar shows. A hidden one kept its key and cast
+			-- an action you could not see.
+			local cfg = C.ActionBar[def.key]
+			local shown = cfg and cfg.Buttons or #bar.buttons
 			for i, button in ipairs(bar.buttons) do
 				local binding = def.bindName .. i
-				for k = 1, select("#", GetBindingKey(binding)) do
+				local count = i <= shown and select("#", GetBindingKey(binding)) or 0
+				for k = 1, count do
 					local key = select(k, GetBindingKey(binding))
 					if key and key ~= "" then
 						-- "Keybind" tells the library this click is a key press.
@@ -559,7 +568,12 @@ end
 -- the first page selected, out of combat, since those are the same conditions the
 -- game itself pages the bonus bar under.
 local function LearnBonusBars()
-	if InCombatLockdown() or not K.DB then
+	if not K.DB then
+		return
+	end
+	-- A form first used in a fight is learned once the fight ends.
+	if InCombatLockdown() then
+		K.DeferCombat("LearnBonusBars", LearnBonusBars)
 		return
 	end
 	local api = C_ActionBar

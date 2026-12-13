@@ -11,5 +11,6 @@
 	<Script file="Profiles.lua" />
 	<Script file="NameplateColors.lua" />
 	<Script file="Movers.lua" />
+	<Script file="Holiday.lua" />
 	<Script file="Window.lua" />
 </Ui>

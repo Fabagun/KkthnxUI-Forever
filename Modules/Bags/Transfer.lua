@@ -232,13 +232,22 @@ function Module:GetSendMatches(where)
 	if not query then
 		return {}
 	end
+	-- The search pass just answered most slots, merged stacks aside.
+	local known = self.searchMatches
+	if known and known.text ~= f.Search:GetText() then
+		known = nil
+	end
 	local out = {}
 	for _, bag in ipairs(f.bags or self.BagIDs) do
 		if bag ~= self.KeyringBag then
 			for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
 				local info = C_Container.GetContainerItemInfo(bag, slot)
 				local link = info and info.hyperlink
-				if link and not IsSecret(link) and Search.SlotMatches(query, bag, slot, info) then
+				local hit = known and known[bag * 1000 + slot]
+				if hit == nil and link and not IsSecret(link) then
+					hit = Search.SlotMatches(query, bag, slot, info)
+				end
+				if link and not IsSecret(link) and hit then
 					local quest = C_Container.GetContainerItemQuestInfo and C_Container.GetContainerItemQuestInfo(bag, slot)
 					local price = 0
 					if where == "vendor" then

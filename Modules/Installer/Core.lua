@@ -152,7 +152,7 @@ local STEPS = {
 			-- The Forever icon keeps its gold frame, so it is shown whole.
 			logo:SetTexture(K.MediaFolder .. "KkthnxUI_Forever_Icon.tga")
 
-			local title = Header(panel, 18, "KkthnxUI", accent)
+			local title = Header(panel, 18, K.BrandText())
 			title:SetPoint("LEFT", logo, "RIGHT", 10, 8)
 			local ver = Header(panel, 11, K.Version .. " (" .. K.Build .. ")", silver)
 			ver:SetPoint("TOPLEFT", title, "BOTTOMLEFT", 0, -2)
@@ -533,7 +533,7 @@ function Module:BuildFrame()
 	self.panels = {}
 	self.visited = {}
 
-	local title = Header(f, 15, K.ColorText("accent", "KkthnxUI") .. "  " .. L["Setup"], nil)
+	local title = Header(f, 15, K.BrandText() .. "  " .. L["Setup"], nil)
 	title:SetPoint("TOP", f, "TOP", 0, -14)
 
 	local close = CreateFrame("Button", nil, f, "UIPanelCloseButton")

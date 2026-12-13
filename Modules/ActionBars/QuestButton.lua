@@ -48,7 +48,7 @@ local BINDING = "CLICK " .. BUTTON_NAME .. ":LeftButton"
 
 -- Names for the Key Bindings window. Set at load so the entry is labelled even
 -- before the module runs. Bindings.xml declares the binding itself.
-_G.BINDING_HEADER_KKTHNXUI = "KkthnxUI"
+_G.BINDING_HEADER_KKTHNXUI = K.BrandName
 _G["BINDING_NAME_" .. BINDING] = L["Use Nearest Quest Item"]
 
 -- How often the nearest quest is looked for again while walking. The scan only

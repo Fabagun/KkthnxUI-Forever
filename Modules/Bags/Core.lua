@@ -42,7 +42,6 @@ local C_Item = C_Item
 local SetItemButtonCount = SetItemButtonCount
 local C_Timer = C_Timer
 local C_CurrencyInfo = C_CurrencyInfo
-local BreakUpLargeNumbers = BreakUpLargeNumbers
 
 -- Bags carried on the character. Backpack, the four bags, and the reagent bag.
 Module.BagIDs = { 0, 1, 2, 3, 4, 5 }
@@ -91,6 +90,8 @@ local function Mergeable(itemID)
 		cached = (maxStack and maxStack > 1) or false
 		if maxStack then
 			mergeableCache[itemID] = cached
+		else
+			Module.pendingItems[itemID] = true
 		end
 	end
 	return cached
@@ -107,6 +108,10 @@ local function MergeList(list)
 		if mergeKey and seen[mergeKey] then
 			local rep = seen[mergeKey]
 			rep.mergeCount = (rep.mergeCount or rep[5] or 1) + (entry[5] or 1)
+			-- Kept so a stack count change can redraw the total without a relayout.
+			rep.members = rep.members or { rep }
+			rep.members[#rep.members + 1] = entry
+			entry.rep = rep
 		else
 			out[#out + 1] = entry
 			if mergeKey then
@@ -288,8 +293,15 @@ function Module:LayoutContainer(f)
 	local buckets, empties, reagentEmpties = {}, {}, {}
 	local special, specialOrder = {}, {}
 	local totalSlots = 0
+	-- What each slot held at this layout, so a later bag change that only moves
+	-- stack counts can redraw those buttons alone (see RefreshCounts).
+	local records = {}
+	f.slotRecords = records
+	f.slotCategories = useCategories
 	for _, bag in ipairs(f.bags) do
 		local numSlots = C_Container.GetContainerNumSlots(bag) or 0
+		local bagRecords = { size = numSlots }
+		records[bag] = bagRecords
 		-- A one-bag window (the detached reagent pouch, the keyring) treats its own bag
 		-- as general, since there is nothing else for it to be kept apart from.
 		local mixed = #f.bags > 1
@@ -326,13 +338,15 @@ function Module:LayoutContainer(f)
 				local quality = info.quality
 				local itemID = info.itemID
 				local stack = info.stackCount
-				tinsert(buckets[key], {
+				local entry = {
 					bag,
 					slot,
 					(quality and not IsSecret(quality)) and quality or -1,
 					(itemID and not IsSecret(itemID)) and itemID or 0,
 					(stack and not IsSecret(stack)) and stack or 1,
-				})
+				}
+				tinsert(buckets[key], entry)
+				bagRecords[slot] = { link = info.hyperlink, count = stack, key = key, entry = entry }
 			else
 				tinsert(pool, { bag, slot })
 			end
@@ -399,6 +413,7 @@ function Module:LayoutContainer(f)
 			local row = floor((i - 1) / perRow)
 			-- Nil while in combat when the pool is exhausted, the regen refresh fills it.
 			local button = self:AcquireSlot(f)
+			entry.button = button
 			if button then
 				local holder = button:GetParent()
 				holder:ClearAllPoints()
@@ -408,6 +423,9 @@ function Module:LayoutContainer(f)
 				if entry.mergeCount then
 					SetItemButtonCount(button, entry.mergeCount)
 					-- A merged total is the likeliest to pass four digits.
+					if entry.mergeCount >= 1000 and button.Count then
+						button.Count:SetText(K.ShortValue(entry.mergeCount))
+					end
 					K.FitCountText(button.Count, button:GetWidth() - 4)
 				end
 			end
@@ -687,7 +705,7 @@ function Module:UpdateCurrencies(f)
 			end
 			element.currencyID = info.currencyTypesID
 			element.Icon:SetTexture(info.iconFileID)
-			element.Text:SetText(BreakUpLargeNumbers(info.quantity or 0))
+			element.Text:SetText(K.ShortValue(info.quantity or 0))
 			element:SetWidth(16 + 4 + element.Text:GetStringWidth())
 			element:Show()
 		end
@@ -716,6 +734,12 @@ local function SearchText(info)
 	local link = info.hyperlink
 	if link then
 		local _, _, quality, _, _, itemType, itemSubType, _, _, _, _, _, _, bindType = C_Item.GetItemInfo(link)
+		if not itemType then
+			local itemID = C_Item.GetItemInfoInstant(link)
+			if itemID then
+				Module.pendingItems[itemID] = true
+			end
+		end
 		if itemType then
 			parts = parts .. " " .. itemType:lower()
 		end
@@ -756,6 +780,10 @@ function Module:ApplySearch(f, text)
 		end
 	end
 	local fadeDone = not query and not plain and self.ShouldFadeQuestDone and self:ShouldFadeQuestDone()
+	-- The inventory's answers are kept for the send button, which asks the same
+	-- question of the same slots straight after (see GetSendMatches).
+	local matches = f == self.BagFrame and query and { text = text } or nil
+	self.searchMatches = matches
 	for i = 1, (f.poolUsed or 0) do
 		local button = f.pool[i]
 		local alpha = 1
@@ -763,7 +791,11 @@ function Module:ApplySearch(f, text)
 			local bag, slot = button:GetBagID(), button:GetID()
 			local info = C_Container.GetContainerItemInfo(bag, slot)
 			if query then
-				alpha = (info and Search.Match(query, Search.Facts(bag, slot, info))) and 1 or 0.25
+				local hit = info and Search.Match(query, Search.Facts(bag, slot, info)) and true or false
+				if matches and info then
+					matches[bag * 1000 + slot] = hit
+				end
+				alpha = hit and 1 or 0.25
 			elseif plain then
 				alpha = (info and SearchText(info):find(plain, 1, true)) and 1 or 0.25
 			elseif info and self:IsQuestItemDone(bag, slot, info) then
@@ -1026,7 +1058,11 @@ function Module:RefreshAfterCombat()
 end
 
 -- Mark the open windows for a relayout, coalescing a burst of events into one
--- pass on the next frame. Deferred out of combat.
+-- pass on the next frame. This runs in combat too: the buttons are pooled out of
+-- combat and only moved and refilled here, the same as opening the bags in
+-- combat does. A potion drunk mid-fight leaves its slot at once, and the free
+-- slot button never points at a slot that just filled. AcquireSlot defers what
+-- would need a new button to the end of combat.
 function Module:MarkDirty()
 	if self.dirty then
 		return
@@ -1034,12 +1070,157 @@ function Module:MarkDirty()
 	self.dirty = true
 	C_Timer.After(0, function()
 		self.dirty = false
-		if InCombatLockdown() then
-			self:RefreshAfterCombat()
-			return
-		end
 		self:UpdateAll()
 	end)
+end
+
+-- ---------------------------------------------------------------------------
+-- Light refresh after a bag change
+-- ---------------------------------------------------------------------------
+-- Most bag changes in play only move stack counts: loot onto a stack, a potion
+-- drunk, arrows shot, reagents spent. Where an item sits in the grid depends on
+-- its section, quality and id, never on its count, so those changes need only
+-- the touched buttons redrawn. Anything else (a slot filled or emptied, a new
+-- item, a section change, a bag resized, junk whose shelf shows a value) falls
+-- back to the full relayout. BAG_UPDATE names the bags that changed, and
+-- BAG_UPDATE_DELAYED then checks just those.
+local changedBags = {}
+
+function Module:BagChanged(_, bag)
+	self.searchMatches = nil
+	if bag then
+		changedBags[bag] = true
+	end
+end
+
+-- Check one window against what its last layout recorded. Returns false when it
+-- needs a full relayout, otherwise the records whose counts changed.
+local function CountChanges(f, out)
+	local records = f.slotRecords
+	if not records then
+		return false
+	end
+	for _, bag in ipairs(f.bags) do
+		if changedBags[bag] then
+			local bagRecords = records[bag]
+			local size = C_Container.GetContainerNumSlots(bag) or 0
+			if not bagRecords or bagRecords.size ~= size then
+				return false
+			end
+			for slot = 1, size do
+				local info = C_Container.GetContainerItemInfo(bag, slot)
+				local rec = bagRecords[slot]
+				if (info == nil) ~= (rec == nil) then
+					return false
+				end
+				if info then
+					local count = info.stackCount
+					-- The secret test first: comparing a secret value is an error.
+					if IsSecret(info.hyperlink) or IsSecret(rec.link) or IsSecret(count) or IsSecret(rec.count) or info.hyperlink ~= rec.link then
+						return false
+					end
+					if count ~= rec.count then
+						local key = f.slotCategories and Module:GetCategory(bag, slot, info) or "All"
+						if key ~= rec.key or key == "Junk" then
+							return false
+						end
+						rec.count = count
+						rec.entry[5] = count or 1
+						out[#out + 1] = rec
+					end
+				end
+			end
+		end
+	end
+	return true
+end
+Module.CountChanges = CountChanges -- for the headless tests
+
+-- Redraw the buttons a count change touched. A merged stack shows the sum of
+-- every slot folded into it.
+local function RedrawCounts(f, list)
+	for _, rec in ipairs(list) do
+		local shown = rec.entry.rep or rec.entry
+		local button = shown.button
+		if button and button:IsShown() and button:GetParent():GetID() == shown[1] and button:GetID() == shown[2] then
+			Module:UpdateSlot(button, shown[1], shown[2])
+			if shown.members then
+				local total = 0
+				for _, member in ipairs(shown.members) do
+					total = total + (member[5] or 1)
+				end
+				shown.mergeCount = total
+				SetItemButtonCount(button, total)
+				-- Shortened as the full layout does, or it would flip to 1234.
+				if total >= 1000 and button.Count then
+					button.Count:SetText(K.ShortValue(total))
+				end
+				K.FitCountText(button.Count, button:GetWidth() - 4)
+			end
+		end
+	end
+	if f.BagStrip and f.BagStrip:IsShown() then
+		Module:UpdateBagStrip(f)
+	end
+	local text = f.Search and f.Search:GetText()
+	if text and text ~= "" then
+		Module:ApplySearch(f, text)
+	end
+end
+
+local function ShownWindows()
+	local list = {}
+	for _, f in ipairs({ Module.BagFrame, Module.ReagentFrame, Module.KeyringFrame, Module.BankFrame }) do
+		if f and f:IsShown() then
+			list[#list + 1] = f
+		end
+	end
+	return list
+end
+
+function Module:BagsSettled()
+	-- A full relayout already queued covers this change too.
+	if self.dirty or not next(changedBags) then
+		wipe(changedBags)
+		self:MarkDirty()
+		return
+	end
+	local windows, changes = ShownWindows(), {}
+	for i, f in ipairs(windows) do
+		changes[i] = {}
+		if not CountChanges(f, changes[i]) then
+			wipe(changedBags)
+			self:MarkDirty()
+			return
+		end
+	end
+	wipe(changedBags)
+	for i, f in ipairs(windows) do
+		if #changes[i] > 0 then
+			RedrawCounts(f, changes[i])
+		end
+	end
+	-- What UpdateAll refreshes besides the layout.
+	self:UpdateSellButton(self.BagFrame)
+	if self.UpdateSendButton then
+		self:UpdateSendButton()
+	end
+	if self.Manager and self.Manager:IsShown() then
+		self:RefreshManager()
+	end
+end
+
+-- An item the client had not loaded yet drew without its stack size, type or
+-- bind tag. Once that item's data arrives, one more pass draws it right. Only
+-- for the items a pass was waiting on, so other addons' lookups, and an item
+-- that never answers, cost nothing here.
+Module.pendingItems = {}
+
+function Module:ItemInfoArrived(_, itemID)
+	if itemID and self.pendingItems[itemID] then
+		wipe(self.pendingItems)
+		self:MarkDirty()
+	end
 end
 
 -- Top up both windows' button pools while out of combat so nothing has to be
@@ -1574,7 +1755,9 @@ function Module:OnEnable()
 	self:HookBlizzard()
 
 	-- Keep the grid current as items move, and auto-sell junk at a merchant.
-	self:RegisterEvent("BAG_UPDATE_DELAYED", "MarkDirty")
+	self:RegisterEvent("BAG_UPDATE", "BagChanged")
+	self:RegisterEvent("BAG_UPDATE_DELAYED", "BagsSettled")
+	self:RegisterEvent("GET_ITEM_INFO_RECEIVED", "ItemInfoArrived")
 	self:RegisterEvent("BAG_UPDATE_COOLDOWN", "UpdateCooldowns")
 	self:RegisterEvent("ITEM_LOCK_CHANGED", "UpdateLocked")
 	self:RegisterEvent("QUEST_ACCEPTED", "MarkDirty")

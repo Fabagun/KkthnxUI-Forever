@@ -487,6 +487,7 @@ local function UnitControls(key, opts)
 			{ text = L["3D Model"], value = "3D" },
 			{ text = L["2D Portrait"], value = "2D" },
 			{ text = L["Class Icon"], value = "Class" },
+			{ text = L["Painted Class Icon"], value = "ClassArt" },
 		}, reload = true, dependsOn = dep, enabledWhen = function()
 			return SharedPortraitOn() and C.Unitframe[key].Portrait and true or false
 		end, whenReason = L["Turn on Show Portrait here and in the general unit frame settings."], since = "1.1.4", tooltip = L["The portrait look for these frames alone. Follow General uses the Portrait Style from the general unit frame settings."] })
@@ -592,9 +593,10 @@ GUI.schema = {
 		columns = 2,
 		controls = {
 			{ kind = "header", label = L["Interface"] },
-			{ kind = "check", label = L["Auto UI Scale"], path = { "General", "AutoScale" }, reload = true, tooltip = L["Pick the UI scale from your screen height so text and borders stay sharp. Turn off to set the scale yourself."] },
-			{ kind = "slider", label = L["UI Scale"], path = { "General", "UIScale" }, min = 0.4, max = 1.15, step = 0.01, reload = true, disabledWhen = { "General", "AutoScale" }, tooltip = L["The UI scale used when Auto UI Scale is off. Turn off Auto UI Scale to use it."] },
+			{ kind = "check", label = L["Auto UI Scale"], path = { "General", "AutoScale" }, reload = true, tooltip = L["Pick the UI scale from your screen height so text and borders stay sharp: one screen pixel per point, or two on 4K and taller screens. Turn off to set the scale yourself."] },
+			{ kind = "slider", label = L["UI Scale"], path = { "General", "UIScale" }, min = 0.4, max = 1.15, step = 0.01, reload = true, disabledWhen = { "General", "AutoScale" }, tooltip = L["The UI scale used when Auto UI Scale is off. Turn off Auto UI Scale to use it. Values other than the auto one can make thin lines and edges look slightly soft."] },
 			{ kind = "dropdown", label = L["Font"], path = { "General", "Font" }, options = MediaOptions(C.Media.Fonts), reload = true },
+			{ kind = "check", label = L["Use Font in Blizzard Windows"], path = { "General", "BlizzardFonts" }, since = "1.1.13", reload = true, tooltip = L["Blizzard's own windows, like the quest log, mail and tooltips, use the font above too. Only the typeface changes: sizes and outlines stay as Blizzard made them, and number and chat text keep their fonts. Does nothing while the font above is the game's own."] },
 			{ kind = "check", label = L["Font Outline"], path = { "General", "FontOutline" }, reload = true, tooltip = L["Draw a thin outline around the addon text so it stays readable on bright backgrounds."] },
 			{ kind = "check", label = L["Welcome Message"], path = { "General", "WelcomeMessage" }, tooltip = L["Print the version and a short tip in chat when you log in."] },
 			{ kind = "check", label = L["New Version Notice"], path = { "General", "VersionCheck" }, reload = true, since = "1.1.3", tooltip = L["Print one line in chat when someone in your guild or group runs a newer KkthnxUI. Your version is shared with them the same way, outside combat."] },
@@ -631,6 +633,9 @@ GUI.schema = {
 			{ kind = "dropdown", label = L["Border Style"], path = { "General", "BorderStyle" }, options = BORDER_STYLES, reload = true, tooltip = L["The border texture used around frames and panels."] },
 			{ kind = "check", label = L["Use Forever Gold"], path = { "General", "ForeverGold" }, since = "1.0.0-beta6", tooltip = L["Use the gold trim Forever puts on its own windows for every border. Your own border color comes back when this is off."], apply = function()
 				K.RefreshBorderColors()
+			end },
+			{ kind = "color", label = L["Backdrop Color"], path = { "General", "BackdropColor" }, since = "1.1.13", tooltip = L["The color of the gradient behind windows, bars and panels. It keeps its fade from top to bottom and each window keeps its own opacity."], apply = function()
+				K.RefreshBackdropColor()
 			end },
 			{ kind = "color", label = L["Border Color"], path = { "General", "BorderColor" }, disabledWhen = { "General", "ForeverGold" }, tooltip = L["The color of every border."], apply = function()
 				K.RefreshBorderColors()
@@ -760,6 +765,7 @@ GUI.schema = {
 				{ text = L["3D Model"], value = "3D" },
 				{ text = L["2D Portrait"], value = "2D" },
 				{ text = L["Class Icon"], value = "Class" },
+				{ text = L["Painted Class Icon"], value = "ClassArt" },
 			}, reload = true, dependsOn = { "Unitframe", "Portrait" } },
 			{ kind = "dropdown", label = L["Portrait Position"], path = { "Unitframe", "PortraitPosition" }, since = "1.1.7", options = {
 				{ text = L["Beside the Frame"], value = "Beside" },
@@ -928,6 +934,8 @@ GUI.schema = {
 			{ kind = "check", label = L["Dungeon Entrances"], path = { "WorldMap", "TravelDungeon" }, since = "1.1.4", dependsOn = { "WorldMap", "TravelPins" }, apply = ApplyTravelPins },
 			{ kind = "check", label = L["Raid Entrances"], path = { "WorldMap", "TravelRaid" }, since = "1.1.4", dependsOn = { "WorldMap", "TravelPins" }, apply = ApplyTravelPins },
 			{ kind = "check", label = L["Boats and Zeppelins"], path = { "WorldMap", "TravelTransport" }, since = "1.1.4", dependsOn = { "WorldMap", "TravelPins" }, apply = ApplyTravelPins },
+			{ kind = "check", label = L["Spirit Healers"], path = { "WorldMap", "TravelSpirit" }, since = "1.1.13", dependsOn = { "WorldMap", "TravelPins" }, tooltip = L["Where players have seen each spirit healer, from thott.bot's community data."], apply = ApplyTravelPins },
+			{ kind = "check", label = L["Innkeepers"], path = { "WorldMap", "TravelInn" }, since = "1.1.13", dependsOn = { "WorldMap", "TravelPins" }, tooltip = L["Innkeepers of your faction, where players have seen them, from thott.bot's community data."], apply = ApplyTravelPins },
 			{ kind = "check", label = L["Rares Seen"], path = { "WorldMap", "TravelRares" }, since = "1.1.4", dependsOn = { "WorldMap", "TravelPins" }, tooltip = L["Pin every rare the rare alert has spotted where you last saw it, with when and how often. Needs Rare Alert under Quality of Life."], apply = ApplyTravelPins },
 			{ kind = "description", label = L["To add a pin, stand at a dock or a new dungeon and type /kk mappin boat Menethil Harbor. /kk mappins copies them all."] },
 			{ kind = "check", label = L["Zone Levels"], path = { "WorldMap", "ZoneLevels" }, since = "1.1.4", reload = true, dependsOn = { "WorldMap", "Enable" }, tooltip = L["On a continent map, show the level range of the zone under the cursor, colored by how it compares to your level."] },
@@ -1031,7 +1039,7 @@ GUI.schema = {
 			{ kind = "check", label = L["Copy Button"], path = { "Chat", "CopyButton" }, reload = true, dependsOn = { "Chat", "Enable" }, disabledWhen = { "Chat", "SideButtons" }, tooltip = L["A copy button on each chat window. The side button strip has its own, so this one is only used while the strip is off."] },
 			{ kind = "header", label = L["Chat Bubbles"] },
 			{ kind = "check", label = L["Skin Chat Bubbles"], path = { "Chat", "SkinBubbles" }, reload = true, dependsOn = { "Chat", "Enable" }, tooltip = L["Replace the in-world chat bubbles with compact ones in the chat font, with our gradient and shadow. Bubbles in instances stay as the game draws them."] },
-			{ kind = "check", label = L["Bubble Speaker Name"], path = { "Chat", "BubbleName" }, reload = true, dependsOn = { "Chat", "SkinBubbles" }, tooltip = L["Start each bubble with who is speaking, in their class color, and their level when it is under the cap."] },
+			{ kind = "check", label = L["Bubble Speaker Name"], path = { "Chat", "BubbleName" }, dependsOn = { "Chat", "SkinBubbles" }, tooltip = L["Start each bubble with who is speaking: players in their class color, NPCs in their reaction color when the game can tell, and their level when it is under the cap."] },
 			{ kind = "check", label = L["Bubble Chat Color"], path = { "Chat", "BubbleChatColor" }, since = "1.1.0", dependsOn = { "Chat", "SkinBubbles" }, tooltip = L["Tint the bubble's shadow with its chat color, so party, raid and yell bubbles stand apart from say."] },
 			{ kind = "header", label = L["Fading"] },
 			{ kind = "check", label = L["Fade Inactive Chat"], path = { "Chat", "Fade" }, reload = true, dependsOn = { "Chat", "Enable" }, tooltip = L["Old lines fade out after the Fade Time below."] },

@@ -18,6 +18,8 @@ local Module = K:GetModule("Chat")
 
 local pairs = pairs
 local wipe = wipe
+local tremove = table.remove
+local strfind = string.find
 local abs = math.abs
 local floor = math.floor
 local math_min = math.min
@@ -29,6 +31,9 @@ local Ambiguate = Ambiguate
 local GetPlayerInfoByGUID = GetPlayerInfoByGUID
 local UnitTokenFromGUID = UnitTokenFromGUID
 local UnitLevel = UnitLevel
+local UnitGUID = UnitGUID
+local UnitExists = UnitExists
+local UnitIsPlayer = UnitIsPlayer
 local GetMaxLevelForPlayerExpansion = GetMaxLevelForPlayerExpansion
 local IsSecret = K.IsSecret
 local GetAllChatBubbles = C_ChatBubbles and C_ChatBubbles.GetAllChatBubbles
@@ -57,12 +62,15 @@ local SCAN_WINDOW = 0.5
 local FADE_IN = 0.15
 
 -- A bubble carries no reference to whoever spoke, only the words. The chat event
--- does know, so the sender is stashed against the text and looked up when the
--- bubble shows. Capped and wiped on a loading screen so it cannot grow forever.
-local senderByMessage = {}
-local guidByMessage = {}
+-- does know, so each speaker is queued against the text and taken off the queue
+-- by the bubble that shows it. Two people saying "hi" at once each get their own
+-- name, in the order they spoke, rather than both bubbles taking the last one.
+-- Entries older than STASH_LIFE are dropped (a bubble that showed the same words
+-- again never took one), the whole stash is capped, and a loading screen wipes it.
+local speakers = {} -- message -> { { sender, guid, at }, ... } oldest first
 local stashed = 0
 local MAX_STASHED = 300
+local STASH_LIFE = 10
 
 local layer -- holds every bubble of ours, scaled to match UIParent
 local driver -- runs the scan and the follow loop, only while there is work
@@ -74,14 +82,39 @@ local function FontSize()
 	return C.Chat.FontSize or 13
 end
 
--- The speaker's level, difficulty coloured, when they are under the level cap.
--- The bubble only has a GUID, so this works when the client can map it to a unit,
--- which in practice means the speaker has a nameplate or is your target or group.
-local function SpeakerLevel(guid)
-	local unit = guid and UnitTokenFromGUID and UnitTokenFromGUID(guid)
-	if not unit or IsSecret(unit) then
-		return ""
+-- Finding the speaker. A bubble only carries a GUID. The game's own lookup
+-- (UnitTokenFromGUID) misses NPCs that only have a nameplate, which is most
+-- quest givers, so the visible plates are walked too. A speaker seen on a plate,
+-- as your target or under the mouse in the last minute is remembered as well, so
+-- one who just walked off screen still gets coloured.
+local MAX_PLATES = 40
+local SEEN_LIFE = 60
+local MAX_SEEN = 200
+local seen = {} -- guid -> { reaction index, level text, time }
+local seenCount = 0
+
+local function ReadGUID(unit)
+	local guid = UnitGUID(unit)
+	if guid and not IsSecret(guid) then
+		return guid
 	end
+end
+
+local function UnitForGUID(guid)
+	local unit = UnitTokenFromGUID and UnitTokenFromGUID(guid)
+	if unit and not IsSecret(unit) then
+		return unit
+	end
+	for i = 1, MAX_PLATES do
+		local token = "nameplate" .. i
+		if UnitExists(token) and ReadGUID(token) == guid then
+			return token
+		end
+	end
+end
+
+-- The speaker's level, difficulty coloured, when they are under the level cap.
+local function LevelText(unit)
 	local level = UnitLevel(unit)
 	local cap = GetMaxLevelForPlayerExpansion and GetMaxLevelForPlayerExpansion()
 	if not level or IsSecret(level) or level <= 0 or (cap and level >= cap) then
@@ -95,35 +128,91 @@ local function SpeakerLevel(guid)
 	return "|cffffffff" .. level .. "|r "
 end
 
-local function SpeakerPrefix(text)
-	if not C.Chat.BubbleName then
+local function ReactionIndex(unit)
+	local index = K.UnitReactionIndex and K.UnitReactionIndex(unit)
+	return index and K.ReactionColorFrom and K.ReactionColorFrom[index] or index
+end
+
+-- Remember what a unit looked like, for when it speaks after it is gone.
+local function Remember(unit)
+	if not C.Chat.BubbleName or not unit or not UnitExists(unit) or UnitIsPlayer(unit) then
+		return
+	end
+	local guid = ReadGUID(unit)
+	if not guid then
+		return
+	end
+	if not seen[guid] then
+		if seenCount >= MAX_SEEN then
+			wipe(seen)
+			seenCount = 0
+		end
+		seenCount = seenCount + 1
+	end
+	seen[guid] = { ReactionIndex(unit), LevelText(unit), GetTime() }
+end
+
+-- Reaction index and level text for a speaker, or nil when we cannot place them.
+local function DescribeSpeaker(guid)
+	local unit = UnitForGUID(guid)
+	if unit then
+		return ReactionIndex(unit), LevelText(unit)
+	end
+	local memory = seen[guid]
+	if memory and GetTime() - memory[3] <= SEEN_LIFE then
+		return memory[1], memory[2]
+	end
+	return nil, ""
+end
+
+-- Take the oldest speaker still waiting for this text.
+local function TakeSpeaker(text)
+	local queue = speakers[text]
+	if not queue then
+		return nil
+	end
+	local now = GetTime()
+	while queue[1] and now - queue[1][3] > STASH_LIFE do
+		tremove(queue, 1)
+		stashed = stashed - 1
+	end
+	local entry = tremove(queue, 1)
+	if entry then
+		stashed = stashed - 1
+	end
+	if not queue[1] then
+		speakers[text] = nil
+	end
+	return entry
+end
+
+-- A name we cannot place: our silver, so it reads apart from the words after it
+-- and is never a colour that would pass an NPC off as a player of some class.
+local UNKNOWN_SPEAKER = K.Colors.silver
+
+local function SpeakerPrefix(entry)
+	if not C.Chat.BubbleName or not entry then
 		return ""
 	end
-	local sender = senderByMessage[text]
-	if not sender then
-		return ""
-	end
-	local color
-	local guid = guidByMessage[text]
-	if guid then
+	local sender, guid = entry[1], entry[2]
+	local color, level = nil, ""
+	if guid and guid ~= "" then
 		local _, class = GetPlayerInfoByGUID(guid)
 		if class and not IsSecret(class) then
 			color = K.ClassColors[class]
 		end
+		-- An NPC takes the reaction colour its nameplate and health bar use, so a
+		-- hostile speaker reads red and a quest giver green.
+		local index
+		index, level = DescribeSpeaker(guid)
+		if not color and index then
+			local palette = C.Unitframe and C.Unitframe.ReactionColors
+			color = palette and palette[index]
+		end
 	end
-	-- An NPC takes the reaction colour its nameplate and health bar use, so a
-	-- hostile speaker reads red. That needs a unit for the GUID, which a speaker
-	-- with a nameplate, or your target, has. One without keeps the accent.
-	if not color and guid then
-		local unit = UnitTokenFromGUID and UnitTokenFromGUID(guid)
-		local index = unit and not IsSecret(unit) and K.UnitReactionIndex and K.UnitReactionIndex(unit)
-		local palette = C.Unitframe and C.Unitframe.ReactionColors
-		index = index and K.ReactionColorFrom and K.ReactionColorFrom[index] or index
-		color = index and palette and palette[index]
-	end
-	color = color or K.Colors.accent
+	color = color or UNKNOWN_SPEAKER
 	local r, g, b = color.r or color[1], color.g or color[2], color.b or color[3]
-	return SpeakerLevel(guid) .. K.RGBToHex(r, g, b) .. sender .. ":|r "
+	return level .. K.RGBToHex(r, g, b) .. sender .. ":|r "
 end
 
 local function CreateMirror()
@@ -137,6 +226,10 @@ local function CreateMirror()
 	text:SetPoint("TOPLEFT", PADDING, -PADDING)
 	text:SetJustifyH("LEFT")
 	text:SetWordWrap(true)
+	-- A link or a long word with no spaces wraps too, as in Blizzard's bubbles.
+	if text.SetNonSpaceWrap then
+		text:SetNonSpaceWrap(true)
+	end
 	frame.text = text
 
 	local fade = frame:CreateAnimationGroup()
@@ -162,7 +255,8 @@ local function TintShadow(mirror, r, g, b)
 end
 
 -- New words in a bubble. Set the text, size the box around it, fade it in.
-local function SetMirrorText(mirror, message, r, g, b)
+-- prefix is the speaker part, worked out once when the words first show.
+local function SetMirrorText(mirror, message, r, g, b, prefix)
 	local fs = mirror.text
 	local size = FontSize()
 	fs:SetFont(K.GetFont(C.Chat.Font), size, C.Chat.FontOutline and "OUTLINE" or "")
@@ -171,12 +265,19 @@ local function SetMirrorText(mirror, message, r, g, b)
 	fs:SetTextColor(r, g, b)
 	TintShadow(mirror, r, g, b)
 
-	local shown = SpeakerPrefix(message) .. (Module.Emojify and Module.Emojify(message) or message)
+	local shown = prefix .. (Module.Emojify and Module.Emojify(message) or message)
 	fs:SetText(shown)
 	fs:SetWidth(0)
 	local natural = fs.GetUnboundedStringWidth and fs:GetUnboundedStringWidth() or fs:GetStringWidth()
 	local width = math_min(natural, size * WIDTH_PER_FONT_PX)
 	fs:SetWidth(width + 1)
+	-- Wrapped lines are often shorter than the cap, so the box hugs them rather
+	-- than leaving a strip on the right.
+	local wrapped = fs.GetWrappedWidth and fs:GetWrappedWidth()
+	if wrapped and not IsSecret(wrapped) and wrapped > 0 and wrapped < width then
+		width = wrapped
+		fs:SetWidth(width + 1)
+	end
 	mirror:SetSize(floor(width + 1 + PADDING * 2 + 0.5), floor(fs:GetStringHeight() + PADDING * 2 + 0.5))
 
 	-- Newest bubble on top where two overlap.
@@ -221,8 +322,19 @@ local function Follow(bubble, mirror)
 	end
 	holder:SetAlpha(0)
 
+	-- Read into locals first: a call in the middle of an argument list gives only
+	-- its first value, which left green and blue to the arguments after it.
 	if message ~= mirror.message then
-		SetMirrorText(mirror, message, str:GetTextColor())
+		-- New words, so a new speaker comes off the queue.
+		mirror.prefix = SpeakerPrefix(TakeSpeaker(message))
+		mirror.resize = nil
+		local r, g, b = str:GetTextColor()
+		SetMirrorText(mirror, message, r, g, b, mirror.prefix)
+	elseif mirror.resize then
+		-- The same words after a scale change: resize, same speaker.
+		mirror.resize = nil
+		local r, g, b = str:GetTextColor()
+		SetMirrorText(mirror, message, r, g, b, mirror.prefix or "")
 	end
 
 	-- Centre over the bubble, bottom on its bottom, in our layer's coordinates.
@@ -282,37 +394,56 @@ local function OnUpdate(self)
 	end
 end
 
-local function Stash(message, sender, guid)
+-- NPC names are left whole: Ambiguate would cut one with a hyphen in it.
+local function Stash(message, sender, guid, isNPC)
 	if not (message and sender) or IsSecret(message) or IsSecret(sender) then
 		return
 	end
 	if stashed >= MAX_STASHED then
-		wipe(senderByMessage)
-		wipe(guidByMessage)
+		wipe(speakers)
 		stashed = 0
 	end
 	stashed = stashed + 1
-	senderByMessage[message] = Ambiguate(sender, "none")
-	guidByMessage[message] = (guid and not IsSecret(guid)) and guid or nil
+	local queue = speakers[message]
+	if not queue then
+		queue = {}
+		speakers[message] = queue
+	end
+	queue[#queue + 1] = { isNPC and sender or Ambiguate(sender, "none"), (guid and not IsSecret(guid)) and guid or nil, GetTime() }
 end
 
 local function OnEvent(self, event, message, sender, _, _, _, _, _, _, _, _, _, guid)
 	if event == "PLAYER_ENTERING_WORLD" then
-		wipe(senderByMessage)
-		wipe(guidByMessage)
+		wipe(speakers)
 		stashed = 0
+		wipe(seen)
+		seenCount = 0
 		for bubble in pairs(mirrors) do
 			mirrors[bubble]:Hide()
 			mirrors[bubble].message = nil
 		end
+		-- A bubble still up after the load is kept invisible by us, so the follow
+		-- loop has to look at it again.
+		self:Show()
+		return
+	end
+	if event == "NAME_PLATE_UNIT_ADDED" then
+		Remember(message)
+		return
+	elseif event == "PLAYER_TARGET_CHANGED" then
+		Remember("target")
+		return
+	elseif event == "UPDATE_MOUSEOVER_UNIT" then
+		Remember("mouseover")
 		return
 	end
 	if event == "UI_SCALE_CHANGED" or event == "DISPLAY_SIZE_CHANGED" then
 		layer:SetScale(UIParent:GetEffectiveScale() / WorldFrame:GetEffectiveScale())
 		for _, mirror in pairs(mirrors) do
 			mirror.x = nil
-			mirror.message = nil -- resize on the next frame
+			mirror.resize = true -- resize on the next frame, same speaker
 		end
+		self:Show()
 		return
 	end
 
@@ -320,7 +451,7 @@ local function OnEvent(self, event, message, sender, _, _, _, _, _, _, _, _, _, 
 	if not (cvar and GetCVarBool(cvar)) then
 		return
 	end
-	Stash(message, sender, guid)
+	Stash(message, sender, guid, strfind(event, "MONSTER", 1, true) ~= nil)
 	scanUntil = GetTime() + SCAN_WINDOW
 	self:Show()
 end
@@ -343,8 +474,21 @@ function Module:SetupBubbles()
 		driver:RegisterEvent(event)
 	end
 	driver:RegisterEvent("PLAYER_ENTERING_WORLD")
+	-- Registered either way so Bubble Speaker Name can be turned on without a
+	-- reload; Remember does nothing while it is off.
+	driver:RegisterEvent("NAME_PLATE_UNIT_ADDED")
+	driver:RegisterEvent("PLAYER_TARGET_CHANGED")
+	driver:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
 	driver:RegisterEvent("UI_SCALE_CHANGED")
 	driver:RegisterEvent("DISPLAY_SIZE_CHANGED")
 	driver:SetScript("OnEvent", OnEvent)
 	driver:SetScript("OnUpdate", OnUpdate)
+end
+
+-- For the headless tests.
+Module.BubbleStash = function(message, sender, guid, isNPC)
+	Stash(message, sender, guid, isNPC)
+end
+Module.BubbleSpeaker = function(message)
+	return SpeakerPrefix(TakeSpeaker(message))
 end

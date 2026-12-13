@@ -5,6 +5,7 @@
 	<Script file="Reveal.lua" />
 	<Script file="ZoneLevels.lua" />
 	<Script file="TravelData.lua" />
+	<Script file="ServiceData.lua" />
 	<Script file="TravelPins.lua" />
 	<Script file="Waypoint.lua" />
 	<Script file="Navigation.lua" />

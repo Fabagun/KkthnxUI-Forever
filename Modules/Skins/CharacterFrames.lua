@@ -134,7 +134,9 @@ local function CharacterTargets(frame)
 end
 
 local function ApplyCharacterWidth(frame)
-	if InCombatLockdown() then
+	-- The character window is not protected, so it resizes in combat too. Only a
+	-- window that became protected (a secure child) waits for the fight to end.
+	if InCombatLockdown() and frame:IsProtected() then
 		K.DeferCombat("CharacterWidth", function()
 			ApplyCharacterWidth(frame)
 		end)

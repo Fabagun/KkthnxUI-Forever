@@ -230,8 +230,8 @@ local TARGET_ACCENT = { 1, 0.9, 0.2 }
 
 -- The shadow carries three cues, in priority order. The accent when this plate
 -- is your target, a threat colour when you hold or are pulling aggro, and plain
--- black otherwise. Every read is guarded so a secret UnitIsUnit or threat result
--- never errors.
+-- black otherwise. The target is found by plate and the threat read is guarded,
+-- so a secret answer never errors.
 -- Runs on every health event of every plate, and the colour rarely changes, so
 -- the border is only repainted when it does.
 local function PaintShadow(shadow, r, g, b)
@@ -242,13 +242,22 @@ local function PaintShadow(shadow, r, g, b)
 	shadow:SetBackdropBorderColor(r, g, b, 1)
 end
 
+-- Whether this plate shows the unit behind token ("target", "focus" ...).
+-- Compared by plate, not UnitIsUnit: on plate tokens that answer turns secret
+-- where unit comparison is restricted (dungeons, PvP), and the cue went dark.
+local function PlateIs(self, token)
+	local get = C_NamePlate and C_NamePlate.GetNamePlateForUnit
+	local plate = get and get(token)
+	return plate ~= nil and self:GetParent() == plate
+end
+Module.PlateIs = PlateIs
+
 local function UpdateTargetHighlight(self)
 	local unit = self.unit
-	local isTarget = unit and UnitIsUnit(unit, "target")
 
 	-- Name-only plates carry no shadow to tint, so the name-select glow is the
 	-- target cue there.
-	local showTarget = C.Nameplate.TargetHighlight and not IsSecret(isTarget) and isTarget and true or false
+	local showTarget = C.Nameplate.TargetHighlight and unit and PlateIs(self, "target") or false
 	-- A badge carries its own target ring.
 	if self.__badge then
 		if self.NameSelect then
@@ -282,8 +291,10 @@ local function UpdateTargetHighlight(self)
 	end
 
 	if C.Nameplate.ThreatColor and unit then
+		-- Role-aware like the threat fill: a tank holding aggro (3) is the good
+		-- case and gets no warning ring, a tank losing it (2) does.
 		local status = UnitThreatSituation("player", unit)
-		if not IsSecret(status) and status and status >= 2 then
+		if not IsSecret(status) and status and status >= 2 and not (status == 3 and K.PlayerIsTank()) then
 			local r, g, b = GetThreatStatusColor(status)
 			PaintShadow(shadow, r, g, b)
 			return
@@ -699,8 +710,7 @@ local function UpdateQuest(self, force)
 	-- Progress text. Always, or only while this plate is your target.
 	local text = progress
 	if text ~= "" and self.QuestCount and C.Nameplate.QuestProgressOnTarget then
-		local isTarget = UnitIsUnit(unit, "target")
-		if IsSecret(isTarget) or not isTarget then
+		if not PlateIs(self, "target") then
 			text = ""
 		end
 	end
@@ -1040,8 +1050,7 @@ local HOVER_THROTTLE = 0.1
 
 local function IsHovered(self)
 	local unit = self.unit
-	local hovered = self.__nameOnly and not self.__badge and unit and UnitIsUnit(unit, "mouseover")
-	return not IsSecret(hovered) and hovered and true or false
+	return self.__nameOnly and not self.__badge and unit and PlateIs(self, "mouseover") or false
 end
 
 local function HoverWatch(self, elapsed)
@@ -1185,8 +1194,7 @@ local function CustomHealthColor(health, unit)
 	-- Your focus, so a crowd control or interrupt target is easy to find again.
 	-- Below the custom list, which the player set per mob, and above the rest.
 	if C.Nameplate.FocusHighlight then
-		local isFocus = UnitIsUnit(unit, "focus")
-		if not IsSecret(isFocus) and isFocus then
+		if PlateIs(health.__owner, "focus") then
 			local c = C.Nameplate.FocusColor
 			health:SetStatusBarColor(c[1], c[2], c[3])
 			return

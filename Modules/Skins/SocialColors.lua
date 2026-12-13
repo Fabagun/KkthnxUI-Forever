@@ -20,8 +20,7 @@ local K, C = KkthnxUI[1], KkthnxUI[2]
 local Module = K:NewModule("SocialColors")
 
 local _G = _G
-local select = select
-local wipe = wipe
+local setmetatable = setmetatable
 local format = string.format
 
 local RGBToHex = K.RGBToHex
@@ -74,78 +73,59 @@ local function GetLevelTemplate()
 end
 
 -- ---------------------------------------------------------------------------
--- Row enumeration
---   Modern ScrollBoxes expose GetFrames(), which hands back the active-frame
---   array directly with no allocation. Fall back to the legacy child walk (into
---   a reused scratch table) only when that API is missing.
--- ---------------------------------------------------------------------------
-local enumScratch = {}
-local function GetRowFrames(scrollBox)
-	if scrollBox.GetFrames then
-		return scrollBox:GetFrames()
-	end
-	local target = scrollBox.ScrollTarget
-	if not target then
-		return nil
-	end
-	wipe(enumScratch)
-	for i = 1, target:GetNumChildren() do
-		enumScratch[i] = select(i, target:GetChildren())
-	end
-	return enumScratch
-end
-
--- ---------------------------------------------------------------------------
 -- Friends list (WoW + Battle.net)
 -- ---------------------------------------------------------------------------
-local function UpdateFriendsList(self)
-	if not ShouldShow() then
+-- Run for each row right after Blizzard's FriendsFrame_UpdateFriendButton drew
+-- it, through the scroll box's OnInitializedFrame callback. Every redraw of a
+-- row passes through there (scrolling, a friend logging on, a zone change), so
+-- no row is ever left in Blizzard's colours, and the row's own text is the only
+-- thing rewritten.
+local function ColorFriendButton(_, button)
+	if not ShouldShow() or not (button and button.name) then
 		return
 	end
-	local buttons = GetRowFrames(self)
-	if not buttons then
-		return
-	end
+	local nameText, infoText
 	local playerArea = GetAreaText()
 
-	for i = 1, #buttons do
-		local button = buttons[i]
-		if button and button:IsShown() then
-			local nameText, infoText
-
-			if button.buttonType == _G.FRIENDS_BUTTON_TYPE_WOW then
-				local info = C_FriendList.GetFriendInfoByIndex(button.id)
-				if info and info.connected then
-					nameText = ClassColorStr(info.className) .. info.name .. "|r, " .. format(GetLevelTemplate(), DiffColor(info.level) .. info.level .. "|r", info.className)
-					if info.area == playerArea then
-						infoText = format(ONLINE_JADE, info.area)
-					end
-				end
-			elseif button.buttonType == _G.FRIENDS_BUTTON_TYPE_BNET then
-				local accountInfo = C_BattleNet.GetFriendAccountInfo(button.id)
-				local gameAccountInfo = accountInfo and accountInfo.gameAccountInfo
-				if gameAccountInfo and gameAccountInfo.isOnline and gameAccountInfo.clientProgram == _G.BNET_CLIENT_WOW then
-					local charName = gameAccountInfo.characterName
-					local class = gameAccountInfo.className or UNKNOWN
-					local zoneName = gameAccountInfo.areaName or UNKNOWN
-					local accountName = accountInfo.accountName
-					if accountName and charName and class then
-						local wow = _G.FRIENDS_WOW_NAME_COLOR_CODE or WHITE
-						nameText = accountName .. " " .. wow .. "(" .. ClassColorStr(class) .. charName .. wow .. ")"
-						if zoneName == playerArea then
-							infoText = format(ONLINE_JADE, zoneName)
-						end
-					end
-				end
-			end
-
-			if nameText and button.name then
-				button.name:SetText(nameText)
-			end
-			if infoText and button.info then
-				button.info:SetText(infoText)
+	if button.buttonType == _G.FRIENDS_BUTTON_TYPE_WOW then
+		local info = C_FriendList.GetFriendInfoByIndex(button.id)
+		if info and info.connected and info.name then
+			local level = info.level and info.level > 0 and (DiffColor(info.level) .. info.level .. "|r") or ""
+			nameText = ClassColorStr(info.className) .. info.name .. "|r, " .. format(GetLevelTemplate(), level, info.className or "")
+			if info.area and info.area == playerArea then
+				infoText = format(ONLINE_JADE, info.area)
 			end
 		end
+	elseif button.buttonType == _G.FRIENDS_BUTTON_TYPE_BNET then
+		local accountInfo = C_BattleNet.GetFriendAccountInfo(button.id)
+		local game = accountInfo and accountInfo.gameAccountInfo
+		-- Only a friend in this same game, the ones Blizzard draws in its WoW
+		-- colour. Someone on another WoW flavour keeps the game's grey label.
+		local sameGame = game and game.isOnline and game.clientProgram == _G.BNET_CLIENT_WOW
+			and (not _G.CanCooperateWithGameAccount or _G.CanCooperateWithGameAccount(accountInfo))
+		if sameGame and game.characterName and game.characterName ~= "" then
+			local account = _G.BNet_GetBNetAccountName and _G.BNet_GetBNetAccountName(accountInfo) or accountInfo.accountName
+			if account then
+				local wow = _G.FRIENDS_WOW_NAME_COLOR_CODE or WHITE
+				nameText = account .. " " .. wow .. "(" .. ClassColorStr(game.className) .. game.characterName .. wow .. ")|r"
+				if game.areaName and game.areaName == playerArea then
+					infoText = format(ONLINE_JADE, game.areaName)
+				end
+			end
+		end
+	end
+
+	if nameText then
+		button.name:SetText(nameText)
+		-- Blizzard placed the favourite star at the end of its own text.
+		local star = button.Favorite
+		if star and star:IsShown() then
+			star:ClearAllPoints()
+			star:SetPoint("TOPLEFT", button.name, "TOPLEFT", button.name:GetStringWidth(), 0)
+		end
+	end
+	if infoText and button.info then
+		button.info:SetText(infoText)
 	end
 end
 
@@ -154,60 +134,77 @@ end
 -- ---------------------------------------------------------------------------
 -- Forever draws /who results in the group finder's Who tab (LFGWhoListFrame,
 -- Blizzard_GroupFinder_VanillaStyle), not the retail WhoFrame, which this
--- client never creates. Its rows have Name, Level and Variable texts, and the
--- Variable column shows the zone, guild or race the player picked. That choice
--- is kept inside Blizzard's file, so the column is compared by its text.
--- Colours are set with SetTextColor, not escapes, so an Update with no new data
--- cannot stack codes onto text the game did not rewrite.
-local function UpdateWhoList(self)
-	if not ShouldShow() then
-		return
-	end
-	local buttons = GetRowFrames(self)
-	if not buttons then
-		return
-	end
-	local playerZone = GetAreaText()
-	local playerGuild = GetGuildInfo("player")
-	local playerRace = UnitRace("player")
+-- client never creates. Each row is drawn by LFGWhoListButtonMixin:InitButton
+-- from its elementData.info, and this runs right after it. Name and Class take
+-- our class palette, Level its difficulty colour, and the Variable column (zone,
+-- guild or race) turns green where it matches your own. Colours are set with
+-- SetTextColor, not escapes, so a redraw never stacks codes.
+-- The Variable column's own colour, kept per font string outside Blizzard's frames.
+local variableColor = setmetatable({}, { __mode = "k" })
 
-	for i = 1, #buttons do
-		local button = buttons[i]
-		if button and button.index then
-			local info = C_FriendList.GetWhoInfo(button.index)
-			if info then
-				if button.Name then
-					button.Name:SetTextColor(ClassColorRGB(info.filename))
-				end
-				if button.Level and info.level then
-					local color = GetQuestDifficultyColor(info.level)
-					button.Level:SetTextColor(color.r, color.g, color.b)
-				end
-				local variable = button.Variable
-				if variable then
-					if not variable.KKUI_Color then
-						variable.KKUI_Color = { variable:GetTextColor() }
-					end
-					local text = variable:GetText()
-					if text and text ~= "" and (text == playerZone or text == playerGuild or text == playerRace) then
-						variable:SetTextColor(Colors.jade[1], Colors.jade[2], Colors.jade[3])
-					else
-						local c = variable.KKUI_Color
-						variable:SetTextColor(c[1], c[2], c[3])
-					end
-				end
-			end
+local function ColorWhoButton(_, button, elementData)
+	if not ShouldShow() or not button then
+		return
+	end
+	local info = elementData and elementData.info
+	if not info and button.index then
+		info = C_FriendList.GetWhoInfo(button.index)
+	end
+	if not info then
+		return
+	end
+	local r, g, b = ClassColorRGB(info.filename)
+	if button.Name then
+		button.Name:SetTextColor(r, g, b)
+	end
+	if button.Class and info.filename then
+		button.Class:SetTextColor(r, g, b)
+	end
+	if button.Level and info.level then
+		local color = GetQuestDifficultyColor(info.level)
+		button.Level:SetTextColor(color.r, color.g, color.b)
+	end
+	local variable = button.Variable
+	if variable then
+		local base = variableColor[variable]
+		if not base then
+			base = { variable:GetTextColor() }
+			variableColor[variable] = base
+		end
+		local text = variable:GetText()
+		if text and text ~= "" and (text == GetAreaText() or text == GetGuildInfo("player") or text == UnitRace("player")) then
+			variable:SetTextColor(Colors.jade[1], Colors.jade[2], Colors.jade[3])
+		else
+			variable:SetTextColor(base[1], base[2], base[3])
 		end
 	end
 end
 
+-- For the headless tests.
+Module.ColorFriendButton = ColorFriendButton
+Module.ColorWhoButton = ColorWhoButton
+
 -- ---------------------------------------------------------------------------
 -- Hook installation
 -- ---------------------------------------------------------------------------
+-- Rows already on screen are painted once when the hook goes in. ForEachFrame
+-- hands over (frame, elementData) without the owner the callback gets later.
+local function OnEachRow(scrollBox, callback)
+	if not (_G.ScrollUtil and _G.ScrollUtil.AddInitializedFrameCallback) then
+		return
+	end
+	_G.ScrollUtil.AddInitializedFrameCallback(scrollBox, callback, Module)
+	if scrollBox.ForEachFrame then
+		scrollBox:ForEachFrame(function(frame, elementData)
+			callback(nil, frame, elementData)
+		end)
+	end
+end
+
 local function HookFriends()
 	local frame = _G.FriendsListFrame
 	if frame and frame.ScrollBox then
-		hooksecurefunc(frame.ScrollBox, "Update", UpdateFriendsList)
+		OnEachRow(frame.ScrollBox, ColorFriendButton)
 	end
 end
 
@@ -218,7 +215,7 @@ local function HookWho()
 		return
 	end
 	whoHooked = true
-	hooksecurefunc(frame.ScrollBox, "Update", UpdateWhoList)
+	OnEachRow(frame.ScrollBox, ColorWhoButton)
 end
 
 function Module:OnEnable()

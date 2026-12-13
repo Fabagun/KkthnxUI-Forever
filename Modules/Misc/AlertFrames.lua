@@ -100,10 +100,31 @@ local function SetAlertPoint(self, relativeAlert)
 	self:SetPoint(POSITION, relativeAlert, ANCHOR_POINT, 0, GetStackYOffset())
 end
 
+-- A pooled alert is only ever anchored by its BOTTOM point. Blizzard's own pass
+-- (AlertFrameQueueMixin:AdjustAnchors) runs before ours on every update and
+-- calls SetPoint("BOTTOM", previous, "TOP") without clearing the old points,
+-- in pool order rather than ours. A TOP point of ours left beside that BOTTOM
+-- one tied two alerts to each other whenever the orders differed, and the game
+-- refused with "Cannot anchor to a region dependent on it" (training several
+-- recipes at once showed it). With BOTTOM only, Blizzard's call replaces ours,
+-- so every alert keeps a single point and no loop can form. Stacking down, the
+-- alert's own height moves its bottom below the one above it.
+local function SetPooledAlertPoint(alert, relativeAlert)
+	alert:ClearAllPoints()
+	local spacing = GetStackYOffset()
+	if POSITION == "TOP" then
+		local height = alert:GetHeight() or 0
+		alert:SetPoint("BOTTOM", relativeAlert, "BOTTOM", 0, spacing - height)
+	else
+		alert:SetPoint("BOTTOM", relativeAlert, "TOP", 0, spacing)
+	end
+end
+Module.SetPooledAlertPoint = SetPooledAlertPoint -- for the headless tests
+
 local function AdjustQueuedAnchors(self, relativeAlert)
 	local alerts = QueuedAlertsInStackOrder(self.alertFramePool)
 	for i = 1, #alerts do
-		SetAlertPoint(alerts[i], relativeAlert)
+		SetPooledAlertPoint(alerts[i], relativeAlert)
 		relativeAlert = alerts[i]
 	end
 	return relativeAlert

@@ -17,10 +17,11 @@ function Module:OnEnable()
 
 	K:SetupUIScale()
 	K.RefreshBorderColors()
+	K.SetupBlizzardFonts(self)
 
-	-- Recompute pixel math when the screen scale or resolution changes.
+	-- Recompute pixel math when the screen scale or resolution changes. The
+	-- screen size is read (and a zero size ignored) inside SetupUIScale.
 	local function Rescale()
-		K.ScreenWidth, K.ScreenHeight = GetPhysicalScreenSize()
 		K:SetupUIScale()
 	end
 	self:RegisterEvent("UI_SCALE_CHANGED", Rescale)

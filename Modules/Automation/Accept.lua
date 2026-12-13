@@ -42,6 +42,8 @@ local GetAutoQuestPopUp = GetAutoQuestPopUp
 local ShowQuestOffer = ShowQuestOffer
 local ShowQuestComplete = ShowQuestComplete
 local QuestLogPushQuest = QuestLogPushQuest
+local QuestFlagsPVP = QuestFlagsPVP
+local StaticPopup_Hide = StaticPopup_Hide
 
 -- Quests offered and completed through a gossip window. Returns true when a
 -- quest was picked, so the gossip skip leaves the window alone.
@@ -56,7 +58,8 @@ function Module:HandleGossipQuests()
 	end
 
 	for _, quest in next, C_GossipInfo.GetAvailableQuests() do
-		if self:ShouldAccept(quest.questID, quest.isTrivial, quest.frequency, quest.repeatable or false) and self:TryAction("select", quest.questID) then
+		-- A quest you chose to ignore in the quest list stays ignored.
+		if not quest.isIgnored and self:ShouldAccept(quest.questID, quest.isTrivial, quest.frequency, quest.repeatable or false) and self:TryAction("select", quest.questID) then
 			C_GossipInfo.SelectAvailableQuest(quest.questID)
 			return true
 		end
@@ -70,7 +73,7 @@ end
 -- Fired for both quest gossip and plain gossip. Deal with quests first, then let
 -- the gossip file decide whether to click through a lone gossip option.
 function Module:OnGossipShow()
-	if not self:CanAutomate() then
+	if not self:CanAutomate(true) then
 		return
 	end
 	if not self:HandleGossipQuests() and self.HandleGossipSkip then
@@ -80,7 +83,7 @@ end
 
 -- The older quest-greeting list, used by NPCs without full gossip.
 function Module:OnQuestGreeting()
-	if not self:CanAutomate() then
+	if not self:CanAutomate(true) then
 		return
 	end
 
@@ -104,7 +107,7 @@ end
 
 -- The single-quest detail page shown before accepting.
 function Module:OnQuestDetail()
-	if not C.AutoQuest.Accept or not self:CanAutomate() then
+	if not self:CanAutomate(true) or not C.AutoQuest.Accept then
 		return
 	end
 
@@ -128,6 +131,12 @@ function Module:OnQuestDetail()
 		if C.QoL.BlockInvites and C.QoL.BlockSharedQuests and not K.IsKnownPlayer(UnitGUID("npc")) then
 			return
 		end
+	end
+
+	-- A quest that flags you for PvP gets Blizzard's own warning first, so it is
+	-- never accepted for you.
+	if QuestFlagsPVP and QuestFlagsPVP() then
+		return
 	end
 
 	if self:ShouldAccept(questID) and self:TryAction("accept", questID) then
@@ -168,10 +177,19 @@ function Module:OnQuestRemoved(_, questID)
 	end
 end
 
--- A party member starting an escort or similar asks everyone to confirm.
-function Module:OnQuestAcceptConfirm()
-	if C.AutoQuest.Accept and C.AutoQuest.SharedQuests and not self:IsPaused() then
-		ConfirmAcceptQuest()
+-- A party member starting an escort or similar asks everyone to confirm. The
+-- quest goes through the same tests as any other (log full, grey, repeatable),
+-- and Blizzard's own confirm popup is closed once it is answered.
+function Module:OnQuestAcceptConfirm(_, _, _, questID)
+	if not (C.AutoQuest.Accept and C.AutoQuest.SharedQuests) or self:IsPaused() then
+		return
+	end
+	if questID and not self:ShouldAccept(questID) then
+		return
+	end
+	ConfirmAcceptQuest()
+	if StaticPopup_Hide then
+		StaticPopup_Hide("QUEST_ACCEPT")
 	end
 end
 

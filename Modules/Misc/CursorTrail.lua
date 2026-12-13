@@ -31,6 +31,7 @@ local CreateFrame = CreateFrame
 local GetCursorPosition = GetCursorPosition
 local GetTime = GetTime
 local UnitAffectingCombat = UnitAffectingCombat
+local IsMouseButtonDown = IsMouseButtonDown
 local UIParent = UIParent
 local floor, sqrt, min, max, sin, cos = math.floor, math.sqrt, math.min, math.max, math.sin, math.cos
 local random = math.random
@@ -66,7 +67,7 @@ local sparkCap, sparkLive, sparkHead, sinceSpark = 0, 0, 0, 0
 local headGlow
 
 local lastX, lastY, emitX, emitY, lastTick, lastMove, strokeLast
-local turning, inCinematic, asleep = 0, false, true
+local looking, turning, inCinematic, asleep = false, false, false, true
 
 -- Settings, read on enable and on a live change, so the per frame pass never
 -- walks the config.
@@ -79,8 +80,14 @@ local function Suppressed()
 	if inCinematic then
 		return true
 	end
-	if hideTurning and turning > 0 then
-		return true
+	if hideTurning and (looking or turning) then
+		-- Dragging the camera always holds a mouse button. With neither down, a
+		-- stop event was missed (released outside the window, an alt-tab), so the
+		-- trail comes back instead of staying hidden until the next loading screen.
+		if IsMouseButtonDown("LeftButton") or IsMouseButtonDown("RightButton") then
+			return true
+		end
+		looking, turning = false, false
 	end
 	if combatOnly and not UnitAffectingCombat("player") then
 		return true
@@ -94,6 +101,8 @@ local function Suppressed()
 	end
 	return false
 end
+
+Module.Suppressed = Suppressed -- for the headless tests
 
 local function Clear()
 	live, head, sparkLive, sparkHead, sinceSpark = 0, 0, 0, 0, 0
@@ -393,20 +402,22 @@ local function OnWatch(self, elapsed)
 	end
 end
 
+-- Looking with the mouse parks the pointer. Turning counts only when the right
+-- button is doing it: A and D turn the character too, with the pointer free.
 function Module:PLAYER_STARTED_LOOKING()
-	turning = turning + 1
+	looking = true
 end
 
 function Module:PLAYER_STOPPED_LOOKING()
-	turning = max(0, turning - 1)
+	looking = false
 end
 
 function Module:PLAYER_STARTED_TURNING()
-	turning = turning + 1
+	turning = IsMouseButtonDown("RightButton") and true or false
 end
 
 function Module:PLAYER_STOPPED_TURNING()
-	turning = max(0, turning - 1)
+	turning = false
 end
 
 function Module:CINEMATIC_START()
@@ -426,7 +437,12 @@ end
 
 function Module:PLAYER_ENTERING_WORLD()
 	Clear()
-	turning, inCinematic = 0, false
+	looking, turning, inCinematic = false, false, false
+end
+
+-- A new resolution moves every screen unit, the same as a scale change.
+function Module:DISPLAY_SIZE_CHANGED()
+	Clear()
 end
 
 -- Combat only. Come back up so the first swing of the mouse in combat draws.
@@ -558,6 +574,7 @@ function Module:OnEnable()
 	self:RegisterEvent("CINEMATIC_START")
 	self:RegisterEvent("CINEMATIC_STOP")
 	self:RegisterEvent("UI_SCALE_CHANGED")
+	self:RegisterEvent("DISPLAY_SIZE_CHANGED")
 	self:RegisterEvent("PLAYER_ENTERING_WORLD")
 
 	self:ApplySettings()

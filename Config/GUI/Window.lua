@@ -908,6 +908,52 @@ local function BuildLegend(owner, anchor)
 	return panel
 end
 
+-- The title banner, the About page's header in small: a faint accent wash
+-- across the top, then the logo, the two-tone name and a version tag, centred.
+local BANNER_HEIGHT = 40
+local BANNER_LOGO = 28
+-- 64 px art, near the size it is drawn, so it stays clean without mipmaps.
+local BANNER_LOGO_FILE = "Interface\\AddOns\\KkthnxUI\\Media\\KkthnxUI_Forever_Logo64"
+
+local function BuildBanner(owner)
+	local accent = K.Colors.accent
+	local wash = CreateFrame("Frame", nil, owner)
+	wash:SetPoint("TOPLEFT", 1, -1)
+	wash:SetPoint("TOPRIGHT", -1, -1)
+	wash:SetHeight(BANNER_HEIGHT)
+	-- Fades from the accent at the top to nothing, so it melts into the window.
+	K.GradientBG(wash, 0, 0, 0, 0, accent[1] * 0.45, accent[2] * 0.45, accent[3] * 0.45, 0.55)
+
+	local group = CreateFrame("Frame", nil, wash)
+	group:SetPoint("CENTER", 0, -2)
+
+	local logo = group:CreateTexture(nil, "ARTWORK")
+	logo:SetSize(BANNER_LOGO, BANNER_LOGO)
+	logo:SetPoint("LEFT")
+	logo:SetTexture(BANNER_LOGO_FILE)
+
+	local title = group:CreateFontString(nil, "OVERLAY")
+	K.SetFont(title, 18, "OUTLINE")
+	title:SetPoint("LEFT", logo, "RIGHT", 8, 0)
+	title:SetText(K.BrandText())
+
+	local tag = CreateFrame("Frame", nil, group)
+	K.GradientBG(tag, 0.16, 0.17, 0.19, 0.9, 0.10, 0.10, 0.12, 0.9)
+	K.CreateBorder(tag)
+	local version = tag:CreateFontString(nil, "OVERLAY")
+	K.SetFont(version, 11)
+	version:SetPoint("CENTER")
+	local silver = K.Colors.secondary
+	version:SetTextColor(silver[1], silver[2], silver[3])
+	version:SetText(K.Version)
+	tag:SetSize(math.floor(version:GetStringWidth() + 16 + 0.5), 18)
+	tag:SetPoint("LEFT", title, "RIGHT", 10, 0)
+
+	group:SetSize(BANNER_LOGO + 8 + title:GetStringWidth() + 10 + tag:GetWidth(), BANNER_LOGO)
+	wash.group = group
+	return wash
+end
+
 local function BuildInfoButton(owner)
 	local button = CreateFrame("Button", nil, owner)
 	button:SetSize(21, 21)
@@ -978,17 +1024,17 @@ local function BuildWindow()
 	tinsert(UISpecialFrames, "KKUI_ConfigWindow")
 	GUI.window = window
 
-	local header = window:CreateFontString(nil, "OVERLAY")
-	K.SetFont(header, 18, "OUTLINE")
-	header:SetPoint("TOP", 0, -14)
-	header:SetText(K.ColorText("accent", "KkthnxUI") .. "  " .. K.Version)
+	local banner = BuildBanner(window)
 
 	local close = CreateFrame("Button", nil, window, "UIPanelCloseButton")
 	close:SetPoint("TOPRIGHT", -6, -6)
 	K.SkinCloseButton(close)
 	K.RegisterGamepadFrame(window, close)
 
-	BuildInfoButton(window)
+	local info = BuildInfoButton(window)
+	if GUI.AddHolidayDecor then
+		GUI.AddHolidayDecor(window, { banner.group, info, close })
+	end
 
 	-- Left page column, scrollable so it never runs into the footer no matter how
 	-- many pages exist.

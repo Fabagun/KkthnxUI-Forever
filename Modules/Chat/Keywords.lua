@@ -183,8 +183,19 @@ local function Filter(_, event, message, ...)
 			countedSize = countedSize + 1
 		end
 	end
-	if hit and author and not IsSecret(author) and Ambiguate(author, "short") == UnitName("player") then
-		hit = false
+	-- Your own line is never a mention. The GUID first, since on Forever the
+	-- sender is "First Surname" and the plain name never matched it.
+	if hit then
+		local guid = select(11, ...)
+		if guid and not IsSecret(guid) and guid == UnitGUID("player") then
+			hit = false
+		elseif author and not IsSecret(author) then
+			local first, surname = UnitName("player")
+			if author == first or Ambiguate(author, "short") == first
+				or (surname and surname ~= "" and author == first .. " " .. surname) then
+				hit = false
+			end
+		end
 	end
 
 	if hit then

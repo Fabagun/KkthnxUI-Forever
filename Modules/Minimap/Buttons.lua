@@ -310,7 +310,7 @@ function Module:CollectButtons()
 	--
 	-- Corner to corner, not centre to centre, the art draws its elbow at the
 	-- texture's own corner, so centring it throws the elbow off by half the size.
-	local mapBorder = Minimap.KKUI_Border
+	local mapBorder = K.GetBorder(Minimap)
 	local borderCorner = mapBorder and mapBorder[corner]
 	if borderCorner then
 		tab:SetPoint(corner, borderCorner, corner, 0, 0)
@@ -407,4 +407,24 @@ function Module:CollectButtons()
 	-- late during the load sequence.
 	Scan()
 	C_Timer.After(5, Scan)
+
+	-- Buttons can also come much later: a load-on-demand addon, or an icon the
+	-- player switches back on in an addon's settings. LibDBIcon says when it makes
+	-- one, and any addon loading gets one more look, folded into one scan.
+	local queued = false
+	local function ScanSoon()
+		if queued then
+			return
+		end
+		queued = true
+		C_Timer.After(1, function()
+			queued = false
+			Scan()
+		end)
+	end
+	local icons = _G.LibStub and _G.LibStub("LibDBIcon-1.0", true)
+	if icons and icons.RegisterCallback then
+		icons.RegisterCallback(self, "LibDBIcon_IconCreated", ScanSoon)
+	end
+	self:RegisterEvent("ADDON_LOADED", ScanSoon)
 end

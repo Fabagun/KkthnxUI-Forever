@@ -54,6 +54,7 @@ local P = {
 	warning = { 0.902, 0.502, 0.235 }, -- #E6803C
 	negative = { 0.898, 0.325, 0.325 }, -- #E55353
 	info = { 0.600, 0.800, 1.000 }, -- #99CCFF
+	forever = { 0.745, 0.635, 0.447 }, -- #BEA272, the "Forever" in the name
 }
 
 K.Colors = P
@@ -85,6 +86,14 @@ end
 -- Wrap text in a token's colour.
 function K.ColorText(color, text)
 	return K.ColorHex(color) .. text .. "|r"
+end
+
+-- The addon's full name, as the .toc and the About page write it. Plain for
+-- text that takes its own colour (a button, a key binding header), coloured
+-- (KkthnxUI in the accent, Forever in gold) everywhere else.
+K.BrandName = "KkthnxUI Forever"
+function K.BrandText()
+	return K.ColorText("accent", "KkthnxUI") .. " " .. K.ColorText("forever", "Forever")
 end
 
 -- ---------------------------------------------------------------------------

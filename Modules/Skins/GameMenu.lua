@@ -20,6 +20,7 @@ local tsort = table.sort
 local hooksecurefunc = hooksecurefunc
 local InCombatLockdown = InCombatLockdown
 local HideUIPanel = HideUIPanel
+local C_Texture = C_Texture
 
 -- Gap above our inserted button (kept to the base gap so it reads as part of the
 -- Options group), a fallback gap, the minimum gap every button gets so the tight
@@ -49,6 +50,8 @@ local function StyleMenuButton(button)
 	K.SkinButton(button)
 end
 
+local DIVIDER_ATLAS = "honorsystem-prestige-rewardline"
+
 -- Strip the Blizzard window chrome and drop in ours plus a header divider.
 local function SkinFrame(frame)
 	if frame.__kkuiSkinned then
@@ -72,14 +75,63 @@ local function SkinFrame(frame)
 		if header.Text then
 			header.Text:SetTextColor(K.Colors.accent[1], K.Colors.accent[2], K.Colors.accent[3])
 		end
-		-- A thin accent divider under the header, like the rest of our panels.
+		-- The PvP reward divider under the header (Blizzard_PVPUI uses it at its
+		-- own height), as wide as the header. A thin class-coloured line on a
+		-- client without that atlas.
 		local line = header:CreateTexture(nil, "ARTWORK")
-		line:SetHeight(1)
-		line:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 4)
-		line:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 4)
-		local a = K.ClassColor
-		line:SetColorTexture(a.r, a.g, a.b, 0.5)
+		local info = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo(DIVIDER_ATLAS)
+		if info then
+			line:SetAtlas(DIVIDER_ATLAS)
+			line:SetHeight(info.height)
+			line:SetPoint("LEFT", header, "BOTTOMLEFT", 0, 4)
+			line:SetPoint("RIGHT", header, "BOTTOMRIGHT", 0, 4)
+		else
+			line:SetHeight(1)
+			line:SetPoint("BOTTOMLEFT", header, "BOTTOMLEFT", 0, 4)
+			line:SetPoint("BOTTOMRIGHT", header, "BOTTOMRIGHT", 0, 4)
+			local a = K.ClassColor
+			line:SetColorTexture(a.r, a.g, a.b, 0.5)
+		end
 	end
+end
+
+-- Our logo before the name, at 32 px so it stays clean drawn this small.
+local ICON_FILE = "Interface\\AddOns\\KkthnxUI\\Media\\KkthnxUI_Forever_Logo32"
+local ICON_SIZE = 18
+local ICON_GAP = 5
+
+-- The name in our two colours, KkthnxUI blue and Forever gold, with the logo
+-- in front, the pair centred on the button. Markup fixes the text colour, so
+-- the skin's hover tint cannot reach it: on hover the name goes to the plain
+-- hover colour instead, and back to the two colours on leave.
+local function Brand(button)
+	local fs = button:GetFontString()
+	if not fs then
+		return
+	end
+	local icon = button:CreateTexture(nil, "ARTWORK")
+	icon:SetSize(ICON_SIZE, ICON_SIZE)
+	icon:SetTexture(ICON_FILE)
+
+	local function Place()
+		fs:ClearAllPoints()
+		fs:SetPoint("CENTER", button, "CENTER", (ICON_SIZE + ICON_GAP) / 2, 0)
+		icon:ClearAllPoints()
+		-- Raised a pixel: the text box keeps room for descenders, so its middle
+		-- sits under the middle of the capitals the logo lines up with.
+		icon:SetPoint("RIGHT", fs, "LEFT", -ICON_GAP, 1)
+	end
+	button:SetText(K.BrandText())
+	Place()
+
+	local hover = K.Colors.info
+	button:HookScript("OnEnter", function()
+		button:SetText(K.BrandName)
+		fs:SetTextColor(hover[1], hover[2], hover[3])
+	end)
+	button:HookScript("OnLeave", function()
+		button:SetText(K.BrandText())
+	end)
 end
 
 -- Our options button, created once and re-anchored on every layout.
@@ -88,11 +140,10 @@ local function EnsureButton(frame)
 		return kkuiButton
 	end
 	local button = CreateFrame("Button", "KKUI_GameMenuButton", frame, "UIPanelButtonTemplate")
-	-- Plain text, so the button skin's rest and hover colours apply. Accent
-	-- markup measured 4.33:1 on the button and froze the hover colour.
-	button:SetText("KkthnxUI")
+	button:SetText(K.BrandName)
 	StyleMenuButton(button)
 	button.__kkuiStyled = true
+	Brand(button)
 	button:SetScript("OnClick", function()
 		if InCombatLockdown() then
 			K.Print(L["The options cannot open during combat."])
@@ -223,6 +274,10 @@ function Module:OnEnable()
 	end
 
 	SkinFrame(frame)
+	-- December's snow scene on top of the menu (Config/GUI/Holiday.lua).
+	if K.GUI and K.GUI.AddGameMenuDecor then
+		K.GUI.AddGameMenuDecor(frame)
+	end
 
 	if frame.InitButtons then
 		hooksecurefunc(frame, "InitButtons", function(self)

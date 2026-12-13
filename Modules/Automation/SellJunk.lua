@@ -206,11 +206,24 @@ end
 -- queue and timer, so two callers can never double the sell rate. done runs
 -- once the selling has settled. oneByOne skips the bulk sell, for a call no
 -- click or key press started.
+-- A bag the player set to "Exclude from Sell All Junk" in the game's own bag
+-- menu (the backpack has its own switch) is never sold from.
+local function SellExcluded(bag)
+	local api = C_Container
+	if bag == 0 then
+		return api.GetBackpackSellJunkDisabled and api.GetBackpackSellJunkDisabled() and true or false
+	end
+	local flags = Enum.BagSlotFlags
+	return api.GetBagSlotFlag and flags and flags.ExcludeJunkSell
+		and api.GetBagSlotFlag(bag, flags.ExcludeJunkSell) and true or false
+end
+
 function K.SellJunkItems(includeFlagged, done, oneByOne)
 	local safe = C.Automation.SellSafe
 	local greys, others, keptSome = {}, {}, false
 	for bag = 0, LAST_BAG do
-		for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+		local slots = SellExcluded(bag) and 0 or C_Container.GetContainerNumSlots(bag) or 0
+		for slot = 1, slots do
 			local info = C_Container.GetContainerItemInfo(bag, slot)
 			local itemID = info and info.itemID
 			if info and info.hyperlink and not info.hasNoValue and itemID and not IsSecret(itemID) then

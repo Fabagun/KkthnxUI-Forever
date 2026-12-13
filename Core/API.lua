@@ -62,12 +62,12 @@ K.MediaFolder = "Interface\\AddOns\\KkthnxUI\\Media\\"
 -- Printing
 -- ---------------------------------------------------------------------------
 
--- The "KkthnxUI:" chat prefix, built on first use because the palette
+-- The "KkthnxUI Forever:" chat prefix, built on first use because the palette
 -- (Core/Palette.lua) loads after this file.
 local titleTag
 local function TitleTag()
 	if not titleTag then
-		titleTag = K.ColorText("accent", "KkthnxUI") .. ": "
+		titleTag = K.BrandText() .. ": "
 	end
 	return titleTag
 end
@@ -246,14 +246,21 @@ function K.FitCountText(fontString, width)
 	end
 end
 
--- The client's own shortening starts at 1000, so 1234 health reads 1.2K. Forever
--- values are small, so numbers stay whole below 10,000, then 12.3K up to 100K,
--- then whole thousands, and the same for millions and billions. Health is a
--- secret number on this client, so this goes through the game's AbbreviateNumbers,
--- which accepts secrets, with our own breakpoints. Built and checked once, and
--- if the client turns the options down the plain call is used instead.
+-- Every number the UI shows is shortened from 1,000 up: 1234 reads 1.2K, 3000
+-- reads 3K, then whole thousands from 100K, and the same for millions and
+-- billions. A fraction of zero is left off. Health is a secret number on this
+-- client, so this goes through the game's AbbreviateNumbers, which accepts
+-- secrets, with our own breakpoints. Built and checked once, and if the client
+-- turns the options down the plain call is used instead.
 local abbreviateOptions
+-- Korean and Chinese count in ten thousands (만, 万), and the game's labels
+-- there follow that, so those clients keep the game's own shortening.
+local TEN_THOUSAND_LOCALES = { koKR = true, zhCN = true, zhTW = true }
+
 local function BuildAbbreviateOptions()
+	if TEN_THOUSAND_LOCALES[_G.GetLocale and _G.GetLocale() or ""] then
+		return false
+	end
 	local thousand = _G.FIRST_NUMBER_CAP_NO_SPACE or "K"
 	local million = _G.SECOND_NUMBER_CAP_NO_SPACE or "M"
 	local billion = _G.THIRD_NUMBER_CAP_NO_SPACE or "B"
@@ -264,7 +271,7 @@ local function BuildAbbreviateOptions()
 		{ breakpoint = 1e7, abbreviation = million, significandDivisor = 1e6, fractionDivisor = 1, abbreviationIsGlobal = false },
 		{ breakpoint = 1e6, abbreviation = million, significandDivisor = 1e5, fractionDivisor = 10, abbreviationIsGlobal = false },
 		{ breakpoint = 1e5, abbreviation = thousand, significandDivisor = 1e3, fractionDivisor = 1, abbreviationIsGlobal = false },
-		{ breakpoint = 1e4, abbreviation = thousand, significandDivisor = 1e2, fractionDivisor = 10, abbreviationIsGlobal = false },
+		{ breakpoint = 1e3, abbreviation = thousand, significandDivisor = 1e2, fractionDivisor = 10, abbreviationIsGlobal = false },
 	}
 	local options = { breakpointData = data }
 	local create = _G.CreateAbbreviateConfig
@@ -274,10 +281,10 @@ local function BuildAbbreviateOptions()
 			options = { config = config }
 		end
 	end
-	-- Used only if it really leaves 1234 whole and shortens 12345.
-	local okSmall, small = pcall(AbbreviateNumbers, 1234, options)
-	local okLarge, large = pcall(AbbreviateNumbers, 12345, options)
-	if okSmall and okLarge and small == "1234" and large ~= "12345" then
+	-- Used only if it really leaves 999 whole and shortens 123456 to whole thousands.
+	local okSmall, small = pcall(AbbreviateNumbers, 999, options)
+	local okLarge, large = pcall(AbbreviateNumbers, 123456, options)
+	if okSmall and okLarge and small == "999" and large == "123" .. thousand then
 		return options
 	end
 	return false
@@ -293,20 +300,40 @@ function K.AbbreviateNumbers(value)
 	return AbbreviateNumbers(value)
 end
 
--- Short numeric formatting (12.3k, 4.5m, ...)
+-- The same shortening for numbers we can read (XP, rates, counts), on the same
+-- breakpoints as K.AbbreviateNumbers: 1.2k, 3k, 12.3k, 123k, 1.2m, 12m. Like the
+-- game's own, the fraction is cut rather than rounded, so 1999 reads 1.9k and the
+-- XP bar never claims more than you have.
+local SHORT_STEPS = {
+	{ 1e10, 1e9, false, "b" },
+	{ 1e9, 1e9, true, "b" },
+	{ 1e7, 1e6, false, "m" },
+	{ 1e6, 1e6, true, "m" },
+	{ 1e5, 1e3, false, "k" },
+	{ 1e3, 1e3, true, "k" },
+}
+
 function K.ShortValue(value)
 	local absValue = value < 0 and -value or value
-	-- Each unit starts where the one below would round up to 1000.0, so
-	-- 999960 reads 1.0m and not 1000.0k.
-	if absValue >= 999950000 then
-		return format("%.1fb", value / 1e9)
-	elseif absValue >= 999950 then
-		return format("%.1fm", value / 1e6)
-	elseif absValue >= 999.5 then
-		return format("%.1fk", value / 1e3)
+	local sign = value < 0 and "-" or ""
+	for i = 1, #SHORT_STEPS do
+		local step = SHORT_STEPS[i]
+		if absValue >= step[1] then
+			local unit = step[2]
+			if step[3] then
+				local tenths = floor(absValue * 10 / unit)
+				if tenths % 10 == 0 then
+					return format("%s%d%s", sign, tenths / 10, step[4])
+				end
+				return format("%s%.1f%s", sign, tenths / 10, step[4])
+			end
+			return format("%s%d%s", sign, floor(absValue / unit), step[4])
+		end
 	end
-	-- Rates such as XP per hour arrive as fractions.
-	return format("%d", floor(value + 0.5))
+	-- Rates such as XP per hour arrive as fractions. Rounding stops at 999, so
+	-- 999.7 never reads 1000 where 1000 itself reads 1k.
+	local whole = floor(absValue + 0.5)
+	return format("%s%d", sign, whole > 999 and 999 or whole)
 end
 
 -- A counter of the XP gained between updates, kept right across a level up.
@@ -365,44 +392,59 @@ end
 -- Pixel perfect scaling (K.Pixel)
 -- ---------------------------------------------------------------------------
 -- 768 is WoW's reference height, so perfect = 768 / physicalHeight is the size
--- of one physical pixel at scale 1.0. mult is that pixel size at the current
--- UIParent scale. When the UIParent scale equals perfect, mult == 1 and every
--- integer is already pixel aligned. Pixel.Scale snaps any value onto that grid.
+-- of one physical pixel at scale 1.0 (Blizzard's PixelUtil uses the same
+-- factor). mult is that pixel size at the current UIParent scale. When the
+-- UIParent scale equals perfect, mult == 1 and every integer is already pixel
+-- aligned. Pixel.Scale snaps any value onto that grid.
 
 local Pixel = {}
 K.Pixel = Pixel
 
-Pixel.physicalWidth, Pixel.physicalHeight = GetPhysicalScreenSize()
-Pixel.perfect = 768 / Pixel.physicalHeight
-Pixel.mult = Pixel.perfect / (UIParent and UIParent:GetScale() or 1)
-
--- Mirror onto the engine for older call sites and the border system.
-K.ScreenWidth, K.ScreenHeight = Pixel.physicalWidth, Pixel.physicalHeight
-K.Mult = Pixel.mult
-
--- Ideal pixel perfect scale, clamped to WoW's valid range.
-function Pixel.BestScale()
-	return K.Clamp(Pixel.perfect, 0.4, 1.15)
-end
-
--- Recalculate mult after a scale or resolution change.
-function Pixel.UpdateMult()
-	-- Keep the last size if the client reports none mid display change, a zero
-	-- height would turn every snap below into inf or NaN.
+-- Read the physical screen size. A display change can briefly report no size,
+-- and a zero height would turn every snap below into inf or NaN, so the last
+-- good size is kept (768 lines before the first good read).
+Pixel.physicalWidth, Pixel.physicalHeight = 1024, 768
+function Pixel.ReadScreen()
 	local width, height = GetPhysicalScreenSize()
-	if height and height > 0 then
+	if width and height and width > 0 and height > 0 then
 		Pixel.physicalWidth, Pixel.physicalHeight = width, height
 	end
 	Pixel.perfect = 768 / Pixel.physicalHeight
+	K.ScreenWidth, K.ScreenHeight = Pixel.physicalWidth, Pixel.physicalHeight
+end
+
+Pixel.ReadScreen()
+Pixel.mult = Pixel.perfect / (UIParent and UIParent:GetScale() or 1)
+K.Mult = Pixel.mult
+
+-- Ideal pixel perfect scale: a whole number of physical pixels per UI unit.
+-- One pixel per unit (perfect) up to a screen height of 1920. Taller screens
+-- would need a scale under the 0.4 floor, and clamping to 0.4 made one unit
+-- 1.125 pixels at 4K, so edges fell between pixels and looked soft. There the
+-- fewest whole pixels per unit that keep the scale at 0.4 or more are used:
+-- 2 at 4K (0.711, the same size on screen as 1080p) and 5K, 3 at 8K. Blizzard's
+-- own shop window scales up on high DPI screens by whole steps the same way.
+function Pixel.BestScale()
+	local perfect = Pixel.perfect
+	if perfect < 0.4 then
+		-- The nudge keeps a height of exactly 1920 (perfect 0.4) at one pixel.
+		return perfect * ceil(0.4 / perfect - 1e-9)
+	end
+	return min(perfect, 1.15)
+end
+
+-- Recalculate mult for the scale UIParent is given.
+function Pixel.UpdateMult()
 	local uiScale = (C.General and C.General.UIScale) or Pixel.BestScale()
 	Pixel.mult = Pixel.perfect / (uiScale ~= 0 and uiScale or 1)
-
-	K.ScreenWidth, K.ScreenHeight = Pixel.physicalWidth, Pixel.physicalHeight
 	K.Mult = Pixel.mult
 end
 
--- Snap a value onto the physical pixel grid, rounding magnitude toward zero
--- so opposite edges stay symmetric.
+-- Snap a value to the nearest whole number of physical pixels, at least one,
+-- the way Blizzard's PixelUtil.GetNearestPixelSize rounds. The sign is put back
+-- afterwards so opposite edges stay symmetric. Rounding down instead lost a
+-- whole pixel whenever a pixel was a hair bigger than a unit: at scale 0.71 on
+-- 1080p a 12 unit border is 11.98 pixels and was drawn as 11.
 function Pixel.Scale(value)
 	if value == 0 then
 		return 0
@@ -411,17 +453,29 @@ function Pixel.Scale(value)
 	if m == 1 then
 		return value
 	end
-	local pixels = value / m
-	-- The nudge keeps an exact multiple such as 24.999999999999996 at 25,
-	-- about 2 percent of whole multiples otherwise lose a pixel.
-	pixels = value > 0 and floor(pixels + 1e-6) or ceil(pixels - 1e-6)
-	local snapped = pixels * m
-	return snapped == 0 and (value > 0 and m or -m) or snapped
+	local pixels = floor((value > 0 and value or -value) / m + 0.5)
+	if pixels < 1 then
+		pixels = 1
+	end
+	return value > 0 and pixels * m or -pixels * m
 end
 K.Scale = Pixel.Scale
 
--- Apply the configured (or auto) UIParent scale. Deferred in combat.
+-- Apply the configured (or auto) UIParent scale. SetScale is protected, so in
+-- combat the whole step waits, and mult keeps matching the scale UIParent
+-- still has meanwhile.
 function K:SetupUIScale(init)
+	if not init and InCombatLockdown() then
+		K.DeferCombat("UIScale", function()
+			K:SetupUIScale()
+		end)
+		return
+	end
+
+	-- The screen is read first, so after a resolution change the auto scale
+	-- comes from the new height and not the one before it.
+	Pixel.ReadScreen()
+
 	local general = C.General or {}
 	if general.AutoScale then
 		general.UIScale = Pixel.BestScale()
@@ -437,19 +491,9 @@ function K:SetupUIScale(init)
 	scale = K.Clamp(scale, 0.4, 1.15)
 	general.UIScale = scale
 
-	if init then
-		Pixel.UpdateMult()
-		return
+	if not init then
+		UIParent:SetScale(scale)
 	end
-
-	if InCombatLockdown() then
-		K.DeferCombat("UIScale", function()
-			K:SetupUIScale()
-		end)
-		return
-	end
-
-	UIParent:SetScale(scale)
 	Pixel.UpdateMult()
 end
 

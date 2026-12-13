@@ -60,15 +60,22 @@ function Module:EnableFilter()
 	-- the line. The verdict is kept per line ID so every window gets the same one.
 	local verdicts = {}
 	local lastSweep = 0
-	local player = UnitName("player")
+	-- On Forever the sender is "First Surname", so the plain name never matched
+	-- and your own repeated line could be hidden. The GUID settles it first.
+	local player, surname = UnitName("player")
+	local fullName = player and surname and surname ~= "" and (player .. " " .. surname)
+	local playerGUID = UnitGUID("player")
 
-	local function RepeatFilter(_, _, msg, author, _, _, _, _, _, _, _, _, lineID)
+	local function RepeatFilter(_, _, msg, author, _, _, _, _, _, _, _, _, lineID, guid)
 		-- Never touch a secret string (cannot be keyed or compared) or your own
 		-- messages, so what you send is always shown even if you repeat it.
 		if not msg or not author or IsSecret(msg) or IsSecret(author) then
 			return false
 		end
-		if player and (author == player or Ambiguate(author, "short") == player) then
+		if guid and playerGUID and not IsSecret(guid) and guid == playerGUID then
+			return false
+		end
+		if player and (author == player or author == fullName or Ambiguate(author, "short") == player) then
 			return false
 		end
 

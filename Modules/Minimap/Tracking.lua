@@ -90,6 +90,32 @@ local function BuildMenu(_, root)
 			ToggleTimeManager()
 		end
 	end)
+
+	-- The addons that open from Blizzard's addon compartment, which the square
+	-- map hides. Each entry runs the compartment's own handler for that addon,
+	-- which loads it first if it is load on demand.
+	local compartment = _G.AddonCompartmentFrame
+	local list = compartment and compartment.registeredAddons
+	if type(list) == "table" and #list > 0 then
+		local addons = root:CreateButton(_G.ADDONS or "AddOns")
+		for _, data in ipairs(list) do
+			if data.text and data.func then
+				local entry = addons:CreateButton(data.text, data.func)
+				-- Every mouse button reaches the addon, as in Blizzard's own list.
+				if entry.AddInitializer then
+					entry:AddInitializer(function(button)
+						button:RegisterForClicks("AnyUp")
+					end)
+				end
+				if data.funcOnEnter then
+					entry:SetOnEnter(data.funcOnEnter)
+				end
+				if data.funcOnLeave then
+					entry:SetOnLeave(data.funcOnLeave)
+				end
+			end
+		end
+	end
 end
 
 -- Right-click opens our context menu. The click is caught by a see-through

@@ -8,7 +8,7 @@
 		so the same call works across game flavors.
 -----------------------------------------------------------------------------]]
 
-local K = KkthnxUI[1]
+local K, C = KkthnxUI[1], KkthnxUI[2]
 
 local _G = _G
 
@@ -51,6 +51,23 @@ K.GradientAlpha = {
 -- both the unit frames and the group tools bar read the same value.
 K.StripColor = { 0.075, 0.094, 0.129 }
 
+-- The panel gradient is the backdrop of nearly every window, and its colour is
+-- the player's (General > Backdrop Color). The picked colour is the lighter
+-- bottom stop, and the top stop keeps the recipe's darker share of each
+-- channel, so any colour still fades the same way. Only the colour changes:
+-- every panel keeps the alpha it was painted with. The textures are kept,
+-- weakly, so a new colour repaints them all at once.
+local panelTextures = setmetatable({}, { __mode = "k" })
+
+local function PanelStops()
+	local g = K.Gradients.panel
+	local c = C.General and C.General.BackdropColor
+	if type(c) ~= "table" or not (c[1] and c[2] and c[3]) then
+		return g[2], g[3], g[4], g[5], g[6], g[7]
+	end
+	return c[1] * g[2] / g[5], c[2] * g[3] / g[6], c[3] * g[4] / g[7], c[1], c[2], c[3]
+end
+
 -- Paint a texture with one of the named recipes. Pass an alpha to override the
 -- recipe's own.
 function K.ApplyGradient(texture, name, alpha)
@@ -59,7 +76,22 @@ function K.ApplyGradient(texture, name, alpha)
 		return
 	end
 	local a = alpha or g[8]
+	if name == "panel" then
+		panelTextures[texture] = a
+		local r1, g1, b1, r2, g2, b2 = PanelStops()
+		texture:SetGradient(g[1], CreateColor(r1, g1, b1, a), CreateColor(r2, g2, b2, a))
+		return
+	end
 	texture:SetGradient(g[1], CreateColor(g[2], g[3], g[4], a), CreateColor(g[5], g[6], g[7], a))
+end
+
+-- Repaint every panel after the backdrop colour changed.
+function K.RefreshBackdropColor()
+	local orientation = K.Gradients.panel[1]
+	local r1, g1, b1, r2, g2, b2 = PanelStops()
+	for texture, a in pairs(panelTextures) do
+		texture:SetGradient(orientation, CreateColor(r1, g1, b1, a), CreateColor(r2, g2, b2, a))
+	end
 end
 
 -- A horizontal fade from a colour out to nothing, which is what every chat wash
@@ -379,6 +411,36 @@ function K.SkinCheckBox(check)
 		checked:ClearAllPoints()
 		checked:SetPoint("CENTER", check, "CENTER", 2, 2)
 		checked:SetSize(22, 22)
+	end
+
+	-- Checked but disabled: the game's grey minimal mark, as its own windows use,
+	-- in place of the template's old yellow one. The same size and spot as the
+	-- green mark so the two line up. Without the atlas, the green mark greyed out.
+	local disabled = check.GetDisabledCheckedTexture and check:GetDisabledCheckedTexture()
+	if not disabled and check.SetDisabledCheckedTexture then
+		disabled = check:CreateTexture(nil, "OVERLAY", nil, 7)
+		check:SetDisabledCheckedTexture(disabled)
+	end
+	if disabled then
+		local hasAtlas = C_Texture and C_Texture.GetAtlasInfo and C_Texture.GetAtlasInfo("checkmark-minimal-disabled")
+		disabled:SetDrawLayer("OVERLAY", 7)
+		disabled:ClearAllPoints()
+		if hasAtlas then
+			-- The minimal mark has more empty room in its atlas than the green one
+			-- and sits up and right in it: at 22 it drew 14 px wide against the
+			-- green 18, its middle 2 px higher and further right. Drawn 1.3 times
+			-- larger and set back by that offset, it covers the green mark.
+			disabled:SetAtlas("checkmark-minimal-disabled", true)
+			disabled:SetVertexColor(1, 1, 1, 1)
+			disabled:SetPoint("CENTER", check, "CENTER", -0.5, -0.5)
+			disabled:SetSize(28, 28)
+		else
+			disabled:SetAtlas("common-icon-checkmark", true)
+			disabled:SetDesaturated(true)
+			disabled:SetVertexColor(0.6, 0.6, 0.6, 1)
+			disabled:SetPoint("CENTER", check, "CENTER", 2, 2)
+			disabled:SetSize(22, 22)
+		end
 	end
 
 	return check

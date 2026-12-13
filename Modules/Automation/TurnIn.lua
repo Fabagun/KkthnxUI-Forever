@@ -45,11 +45,15 @@ end
 
 -- Continue past the progress page when the quest can be turned in.
 function Module:OnQuestProgress()
-	if not self:CanAutomate() or not self:ShouldTurnIn(GetQuestID()) then
+	if not self:CanAutomate(true) or not self:ShouldTurnIn(GetQuestID()) then
 		return
 	end
 	local questID = GetQuestID()
-	if IsQuestCompletable() and not CostsGold() and self:TryAction("progress", questID) then
+	if CostsGold() then
+		self:LeaveToPlayer(questID)
+		return
+	end
+	if IsQuestCompletable() and self:TryAction("progress", questID) then
 		CompleteQuest()
 	end
 end
@@ -218,6 +222,22 @@ local function UpgradeGain(index)
 	return best
 end
 
+-- Whether any choice is gear you can wear. Then the pick is about your gear,
+-- not gold, and a best seller is only marked, never taken for you.
+local function HasWearableChoice(numChoices)
+	for index = 1, numChoices do
+		local isUsable = select(5, GetQuestItemInfo("choice", index))
+		local link = isUsable and GetQuestItemLink("choice", index)
+		if link and not IsSecret(link) then
+			local _, _, _, equipLoc, _, classID = C_Item.GetItemInfoInstant(link)
+			if K.GearSlotsFor[equipLoc] and (classID == Enum.ItemClass.Weapon or classID == Enum.ItemClass.Armor) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 -- The choice that raises a slot the most, or nil when none is an upgrade.
 local function FindUpgradeChoice(numChoices)
 	local bestIndex, bestGain = nil, 0
@@ -253,11 +273,14 @@ end
 local pendingQuestID
 function Module:OnQuestComplete()
 	HideMarker()
-	if not self:CanAutomate() then
+	if not self:CanAutomate(true) then
 		return
 	end
 
 	local questID = GetQuestID()
+	if self:ShouldTurnIn(questID) and CostsGold() then
+		self:LeaveToPlayer(questID)
+	end
 	local turnIn = self:ShouldTurnIn(questID) and not CostsGold()
 	local mode = C.AutoQuest.RewardMode
 	local numChoices = GetNumQuestChoices() or 0
@@ -270,7 +293,9 @@ function Module:OnQuestComplete()
 		return
 	end
 
+	-- A choice we will not make is yours, so the NPC's list stops picking it.
 	if mode ~= "TAKE" and mode ~= "HIGHLIGHT" then
+		self:LeaveToPlayer(questID)
 		return
 	end
 
@@ -304,13 +329,17 @@ function Module:OnQuestComplete()
 
 	-- Nothing sells for anything, so there is no best to pick. Leave it to you.
 	if not bestIndex then
+		self:LeaveToPlayer(questID)
 		return
 	end
 
-	if mode == "TAKE" and turnIn then
+	-- Gear you could wear is your call unless it is a found upgrade: the robe that
+	-- sells for 2 copper more is not taken over the plate you would wear.
+	if mode == "TAKE" and turnIn and (isUpgrade or not HasWearableChoice(numChoices)) then
 		self:TakeReward(questID, bestIndex, numChoices)
 	else
 		ShowMarker(bestIndex, isUpgrade)
+		self:LeaveToPlayer(questID)
 	end
 end
 

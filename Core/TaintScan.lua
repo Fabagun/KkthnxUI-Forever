@@ -334,7 +334,7 @@ local function Scan(target)
 	sort(lines)
 
 	local out = {
-		format("KkthnxUI %s build %s, game %s", K.Version, K.Build, K.TOCVersion or "?"),
+		format("KkthnxUI Forever %s build %s, game %s", K.Version, K.Build, K.TOCVersion or "?"),
 		format(
 			"Settings: Reveal=%s MoveFrames=%s Tooltip=%s TooltipCursorAnchor=%s ObjectiveTrackerSkin=%s Minimap=%s Nameplate=%s Unitframe=%s ActionBar=%s Auras=%s",
 			Setting("WorldMap", "Reveal"),

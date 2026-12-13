@@ -67,12 +67,17 @@ end
 local function Measure(key, fn, ...)
 	depth = depth + 1
 	local t = debugprofilestop()
-	fn(...)
+	-- An error inside must not leave depth raised, or every later frame total
+	-- reads 0. It is rethrown once the books are kept.
+	local ok, err = pcall(fn, ...)
 	local ms = debugprofilestop() - t
 	depth = depth - 1
 	Record(key, ms)
 	if depth == 0 then
 		frameWork = frameWork + ms
+	end
+	if not ok then
+		error(err, 0)
 	end
 end
 
@@ -276,7 +281,7 @@ local function Report()
 		out[#out + 1] = format(...)
 	end
 
-	Add("KkthnxUI nameplate profile, %.1f s, %d frames (%.0f fps average)", seconds, frames, seconds > 0 and frames / seconds or 0)
+	Add("KkthnxUI Forever nameplate profile, %.1f s, %d frames (%.0f fps average)", seconds, frames, seconds > 0 and frames / seconds or 0)
 
 	local plateTotal = 0
 	for key, s in pairs(stats) do

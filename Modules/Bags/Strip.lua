@@ -6,7 +6,9 @@
 		folds out from the toolbar toggle. Each slot shows the bag icon, its free
 		count, and a quality border, and takes a bag dropped onto it to swap it in.
 		An empty bag slot shows the game's own empty slot art, and a quiver or ammo
-		pouch shows how much ammo it holds instead of how many slots are free.
+		pouch shows how much ammo it holds instead of how many slots are free (red
+		under one stack), a soul bag how many shards. A right click with nothing
+		on the cursor opens the game's own bag options for that bag.
 
 		Where the game has one, the strip also carries the keyring (opens its own
 		window and takes a key dropped on it). The ammo slot is left to the
@@ -99,7 +101,19 @@ local function EquippedBagLink(bag)
 	return inv and GetInventoryItemLink("player", inv) or nil
 end
 
--- How many projectiles a quiver holds, summed over its slots.
+-- A soul bag, by its bag family (the soul shard bit), as the game marks it.
+local SOUL_FAMILY = 4
+local function IsSoulBag(bag)
+	local _, family = C_Container.GetContainerNumFreeSlots(bag)
+	return family ~= nil and not IsSecret(family) and bit.band(family, SOUL_FAMILY) > 0
+end
+
+-- Under one stack of arrows or bullets the quiver count turns red, so a hunter
+-- sees it before a pull and not when Auto Shot stops.
+local LOW_AMMO = 200
+
+-- How many items a bag holds, summed over its slots: projectiles in a quiver,
+-- shards in a soul bag.
 local function CountAmmo(bag)
 	local total = 0
 	for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
@@ -181,6 +195,105 @@ local function AddUsage(bag)
 	end
 end
 
+-- ---------------------------------------------------------------------------
+-- Bag options: the game's own per-bag flags, as its bag menu sets them
+-- ---------------------------------------------------------------------------
+-- "Assign to" picks which kinds of new loot a bag takes first, "Ignore" keeps
+-- a bag out of cleanup or out of selling all junk. They are stored by the game,
+-- so they work with its sort and sell too. Only C_Container is called, never
+-- Blizzard's bag frames, which our bags replace.
+local GEAR_FLAGS = { "ClassEquipment", "ClassConsumables", "ClassProfessionGoods", "ClassJunk", "ClassQuestItems", "ClassReagents" }
+
+local function Flags()
+	return _G.Enum and _G.Enum.BagSlotFlags
+end
+
+-- Whether a bag takes the "Assign to" flags: not the backpack, the reagent
+-- bag or a profession bag (the game's own rule), and only with a bag in it.
+local function CanAssign(bag)
+	if bag == 0 or bag == 5 or not EquippedBagLink(bag) then
+		return false
+	end
+	local _, family = C_Container.GetContainerNumFreeSlots(bag)
+	return not (family and not IsSecret(family) and family ~= 0)
+end
+
+local function GetFlag(bag, flag)
+	return C_Container.GetBagSlotFlag(bag, flag) and true or false
+end
+
+local function ToggleFlag(bag, flag)
+	C_Container.SetBagSlotFlag(bag, flag, not GetFlag(bag, flag))
+end
+
+local function BagOptionsMenu(self)
+	local bag, flags = self.bagID, Flags()
+	if not (bag and flags and C_Container.GetBagSlotFlag and _G.MenuUtil and _G.MenuUtil.CreateContextMenu) then
+		return
+	end
+	if K.MenuBlocked() or (bag ~= 0 and not EquippedBagLink(bag)) then
+		return
+	end
+	_G.MenuUtil.CreateContextMenu(self, function(_, root)
+		if CanAssign(bag) then
+			root:CreateTitle(_G.BAG_FILTER_ASSIGN_TO or L["Assign To"])
+			local labels = _G.BAG_FILTER_LABELS or {}
+			for _, key in ipairs(GEAR_FLAGS) do
+				local flag = flags[key]
+				if flag then
+					root:CreateCheckbox(labels[flag] or key, function()
+						return GetFlag(bag, flag)
+					end, function()
+						ToggleFlag(bag, flag)
+					end)
+				end
+			end
+		end
+		root:CreateTitle(_G.BAG_FILTER_IGNORE or L["Ignore"])
+		if bag == 0 then
+			root:CreateCheckbox(_G.BAG_FILTER_CLEANUP or L["Cleanup"], function()
+				return C_Container.GetBackpackAutosortDisabled()
+			end, function()
+				C_Container.SetBackpackAutosortDisabled(not C_Container.GetBackpackAutosortDisabled())
+			end)
+		elseif flags.DisableAutoSort then
+			root:CreateCheckbox(_G.BAG_FILTER_CLEANUP or L["Cleanup"], function()
+				return GetFlag(bag, flags.DisableAutoSort)
+			end, function()
+				ToggleFlag(bag, flags.DisableAutoSort)
+			end)
+		end
+		-- Bank bags are never sold from, so only carried bags get this one.
+		if bag >= 0 and bag <= 5 then
+			local label = _G.SELL_ALL_JUNK_ITEMS_EXCLUDE_FLAG or L["Sell Junk"]
+			if bag == 0 then
+				root:CreateCheckbox(label, function()
+					return C_Container.GetBackpackSellJunkDisabled()
+				end, function()
+					C_Container.SetBackpackSellJunkDisabled(not C_Container.GetBackpackSellJunkDisabled())
+				end)
+			elseif flags.ExcludeJunkSell then
+				root:CreateCheckbox(label, function()
+					return GetFlag(bag, flags.ExcludeJunkSell)
+				end, function()
+					ToggleFlag(bag, flags.ExcludeJunkSell)
+				end)
+			end
+		end
+	end)
+end
+
+-- A right click with nothing on the cursor opens the bag options. With an item
+-- on the cursor, any click swaps the bag, as before.
+local function BagClick(self, mouse)
+	if mouse == "RightButton" and not CursorHasItem() then
+		GameTooltip:Hide()
+		BagOptionsMenu(self)
+		return
+	end
+	SwapBag(self)
+end
+
 local function OnEnter(self)
 	K.SetBorderColor(self.KKUI_Border, 1, 1, 1, 1)
 	local bag = self.bagID
@@ -207,6 +320,10 @@ local function OnEnter(self)
 		end
 	end
 	AddUsage(bag)
+	if Flags() and C_Container.GetBagSlotFlag and (bag == 0 or EquippedBagLink(bag)) then
+		local muted = K.Colors.muted
+		GameTooltip:AddLine(L["Right-click for bag options."], muted[1], muted[2], muted[3])
+	end
 	GameTooltip:Show()
 end
 
@@ -289,7 +406,7 @@ function Module:CreateBagStrip(f)
 			button:HookScript("OnClick", KeyringClick)
 		else
 			button:SetScript("OnReceiveDrag", SwapBag)
-			button:HookScript("OnClick", SwapBag)
+			button:HookScript("OnClick", BagClick)
 			-- Dragging a carried bag off the strip picks it up, the same as the
 			-- game's own bag slot, so a bag can be taken off and not only swapped.
 			if bag ~= 0 then
@@ -348,10 +465,21 @@ local function UpdateBagButton(button, bag)
 		button.Icon:SetAlpha(1)
 		SetQualityBorder(button, GetInventoryItemQuality("player", inv))
 		-- A quiver is worth knowing the ammo of, a plain bag the room left.
+		-- A soul bag, the shards it holds.
 		if IsQuiverLink(EquippedBagLink(bag)) then
-			button.Count:SetText(CountAmmo(bag))
+			local ammo = CountAmmo(bag)
+			button.Count:SetText(K.ShortValue(ammo))
+			if ammo < LOW_AMMO then
+				button.Count:SetTextColor(1, 0.25, 0.25)
+			else
+				button.Count:SetTextColor(1, 1, 1)
+			end
+		elseif IsSoulBag(bag) then
+			button.Count:SetText(K.ShortValue(CountAmmo(bag)))
+			button.Count:SetTextColor(0.75, 0.55, 1)
 		else
 			button.Count:SetText(total > 0 and free or "")
+			button.Count:SetTextColor(1, 1, 1)
 		end
 	else
 		-- Nothing carried here, so show the empty slot and not another full bag.

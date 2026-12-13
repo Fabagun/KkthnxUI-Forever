@@ -109,7 +109,9 @@ local BUFFS = {
 		{ have = { 13165, 13161, 5118, 13159, 20043, 13163 }, cast = { 13165, 13163 } }, -- an aspect
 	},
 	SHAMAN = {
-		{ have = { 324 }, cast = { 324 } }, -- Lightning Shield
+		-- Lightning Shield, or Forever's Water Shield talent (only one shield at
+		-- a time), so a Water Shield never asks for Lightning Shield.
+		{ have = { 324, 408510 }, cast = { 324 } },
 	},
 }
 
@@ -121,6 +123,11 @@ local OTHER_POISONS = { 10922, 10921, 10920, 10918, 3776, 3775, 9186, 6951, 5237
 
 -- Shaman imbues, cast on the main hand.
 local IMBUES = { 8232, 8024, 8033, 8017 } -- Windfury, Flametongue, Frostbrand, Rockbiter
+
+-- Warlock stones, best first, spellstones before firestones. On Forever both
+-- are weapon imbues used on the main hand (Blizzard's Rogue and Warlock deep
+-- dive), no longer an off hand item.
+local WARLOCK_STONES = { 13603, 13602, 5522, 13701, 13700, 13699, 1254 }
 
 -- Oils go on any weapon. Stones depend on the edge.
 local OILS = { 20749, 20748, 20750, 20747, 20746, 20745, 20744 }
@@ -214,21 +221,26 @@ local CONSUMABLES = {
 		auras = { 24799, 19711, 25941 },
 		reason = L["You are not Well Fed"],
 	},
-	-- Flasks, then the battle and guardian elixirs most raiders use. Not yet
-	-- checked against the Forever spell data (the lookup service was out of
-	-- queries): Flasks of the Titans, Distilled Wisdom, Supreme Power and
-	-- Chromatic Resistance; Elixirs of the Mongoose, Giants, Brute Force, Greater
-	-- Agility, Greater Arcane, Shadow Power, Greater Firepower, Frost Power,
-	-- Sages, Greater Intellect, Superior Defense and Fortitude; Mageblood and
-	-- Major Troll's Blood. A wrong ID only resolves to another name and never
-	-- matches, so it can hide a reminder but not fake one while any other fits.
+	-- Flasks, then the battle and guardian elixirs. The buff IDs are the spells
+	-- each item casts, read from the Forever 1.60.1.71346 item data
+	-- (ItemXItemEffect): Flasks of the Titans, Distilled Wisdom, Supreme Power
+	-- and Chromatic Resistance and Forever's four Natural flasks; the classic
+	-- elixirs (Mongoose, Giants, Brute Force, Greater Agility, Greater Arcane,
+	-- Shadow Power, Frost Power, Sages, Greater Intellect, Superior Defense,
+	-- Lesser Fortitude, Mageblood, Major Troll's Blood); Elixir of Holy Power,
+	-- which replaced Greater Firepower on the same item; and Forever's crafted
+	-- elixirs. The Endless elixirs, low level world drops, are left out.
 	{
 		setting = "ReminderFlask",
 		default = false,
 		where = INSTANCES,
 		auras = {
 			17626, 17627, 17628, 17629,
-			17538, 11405, 17537, 11334, 17539, 11474, 26276, 21920, 17535, 11396, 11348, 3593, 24363, 24361,
+			1293740, 1293741, 1293742, 1293743,
+			17538, 11405, 17537, 11334, 17539, 11474, 21920, 17535, 11396, 11348, 3593, 24363, 24361,
+			1310077, 1245249,
+			1250918, 1250920, 1250925, 1250928, 1250931, 1250932, 1250940, 1250941, 1250972,
+			1250974, 1250976, 1250978, 1250979, 1250981, 1250984, 1250985, 1250986, 1250988, 1250989,
 		},
 		reason = L["No flask or elixir"],
 	},
@@ -311,8 +323,27 @@ local function WeaponClass(slot)
 	end
 end
 
-local function Enchanted(slot)
-	return C_PaperDollInfo.GetTemporaryEnchantmentInfo(slot) ~= nil
+-- On Forever a poison, a shaman imbue or a warlock stone (an imbue) sits on a
+-- weapon beside an oil or a stone (a temporary enchant), so each kind is asked
+-- for on its own: an oil must not hide a missing poison. C_Item.GetWeaponEnchantInfo
+-- lists every enchant with its type. An enchant with no type, or a client
+-- without that call (GetTemporaryEnchantmentInfo reports only one), counts as
+-- either kind, so a reminder never shows on a guess.
+local IMBUE = Enum.ItemEnchantType and Enum.ItemEnchantType.Imbue or 3
+local TEMPORARY = Enum.ItemEnchantType and Enum.ItemEnchantType.Temporary or 2
+local WEAPON_SLOT = { [MAIN_HAND] = 0, [OFF_HAND] = 1 }
+
+local function Enchanted(slot, kind)
+	local getInfo = C_Item and C_Item.GetWeaponEnchantInfo
+	if not getInfo then
+		return C_PaperDollInfo.GetTemporaryEnchantmentInfo(slot) ~= nil
+	end
+	for _, enchant in ipairs(getInfo(WEAPON_SLOT[slot]) or {}) do
+		if enchant.hasEnchant and (enchant.enchantType == kind or enchant.enchantType == nil) then
+			return true
+		end
+	end
+	return false
 end
 
 -- Unlearned spells the player is already high enough for. They sit in the
@@ -573,27 +604,36 @@ local function CollectWeapons()
 	if not mainClass or mainClass == FISHING_POLE then
 		return
 	end
-	local mainBare = not Enchanted(MAIN_HAND)
+	local mainNoImbue = not Enchanted(MAIN_HAND, IMBUE)
 
 	if K.Class == "ROGUE" then
-		if mainBare then
+		if mainNoImbue then
 			local poison = FirstCarried(INSTANT) or FirstCarried(DEADLY) or FirstCarried(OTHER_POISONS)
 			if poison then
 				AddItem(poison, MAIN_HAND, L["Main hand has no poison"])
 			end
 		end
-		if WeaponClass(OFF_HAND) and not Enchanted(OFF_HAND) then
+		if WeaponClass(OFF_HAND) and not Enchanted(OFF_HAND, IMBUE) then
 			local poison = FirstCarried(DEADLY) or FirstCarried(INSTANT) or FirstCarried(OTHER_POISONS)
 			if poison then
 				AddItem(poison, OFF_HAND, L["Off hand has no poison"])
 			end
 		end
+		return
 	elseif K.Class == "SHAMAN" then
-		local imbue = mainBare and FirstKnown(IMBUES)
+		local imbue = mainNoImbue and FirstKnown(IMBUES)
 		if imbue then
 			AddSpell(imbue, L["Main hand has no imbue"])
 		end
-	elseif mainBare then
+		return
+	end
+	if K.Class == "WARLOCK" and mainNoImbue then
+		local stone = FirstCarried(WARLOCK_STONES)
+		if stone then
+			AddItem(stone, MAIN_HAND, L["Main hand has no imbue"])
+		end
+	end
+	if not Enchanted(MAIN_HAND, TEMPORARY) then
 		local item = FirstCarried(OILS) or FirstCarried(BLUNT[mainClass] and WEIGHT or SHARPENING)
 		if item then
 			AddItem(item, MAIN_HAND, L["Main hand has no oil or stone"])
@@ -751,6 +791,12 @@ Module.ReminderLogic = {
 	ContentKind = ContentKind,
 	ShownIn = ShownIn,
 	Collect = Collect,
+	-- The weapon reminders alone, on an empty list.
+	CollectWeapons = function()
+		wipe(wanted)
+		CollectWeapons()
+		return wanted
+	end,
 	SetLastBlessing = function(spellID)
 		lastBlessing = FamilyIndex(GROUP_BUFFS.PALADIN[1], spellID) or lastBlessing
 	end,

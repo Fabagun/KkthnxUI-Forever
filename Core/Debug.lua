@@ -417,7 +417,7 @@ local function Dump(name)
 		return
 	end
 	-- Stamped so a pasted log says which build produced it.
-	tinsert(out, 1, format("KkthnxUI %s build %s, game %s", K.Version, K.Build, K.TOCVersion or "?"))
+	tinsert(out, 1, format("KkthnxUI Forever %s build %s, game %s", K.Version, K.Build, K.TOCVersion or "?"))
 	K.ShowCopyText(L["Debug Log"], tconcat(out, "\n"))
 end
 

@@ -9,7 +9,12 @@
 		Journal data Forever does not have.
 
 		Flight points and classic entrances come from TravelData.lua, generated
-		from the client's own tables. Docks, zeppelin towers and Forever's new
+		from the client's own tables. Spirit healers and innkeepers come from
+		ServiceData.lua: the client holds no NPCs, so those are thott.bot's
+		community positions, with Wowhead Classic's for most spirit healers.
+		For graveyards Forever added or moved, the map also shows any graveyard
+		C_DeathInfo hands back and every spirit healer you resurrect at, learned
+		for the account. Docks, zeppelin towers and Forever's new
 		dungeons have no position in the client, so /kk mappin records one where
 		you stand, kept for the account and shown at once, and /kk mappins hands
 		the list over to copy, so it can be built into the data.
@@ -30,6 +35,7 @@ local K, C, L = KkthnxUI[1], KkthnxUI[2], KkthnxUI[3]
 local Module = K:GetModule("WorldMap")
 
 local _G = _G
+local C_DeathInfo = C_DeathInfo
 local C_Map = C_Map
 local C_Texture = C_Texture
 local CreateFrame = CreateFrame
@@ -59,9 +65,13 @@ local KINDS = {
 	transport = { setting = "TravelTransport", atlases = { "TaxiNode_Continent_%s_Timed", "TaxiNode_Continent_Neutral" }, size = 20, file = "Interface\\Minimap\\Tracking\\FlightMaster" },
 	-- Rares you have met, from the rare alert's history (QoL/RareAlert.lua).
 	rare = { setting = "TravelRares", atlases = { "VignetteKill" }, size = 18, fixed = true, file = "Interface\\Minimap\\Tracking\\Profession" },
+	-- These two atlases are 44 and 32 pixels, so they are drawn at half and
+	-- a little over half that, the size of the map's own pins.
+	spirit = { setting = "TravelSpirit", atlases = { "RaidFrame-Icon-Rez" }, size = 22, fixed = true, file = "Interface\\RaidFrame\\Raid-Icon-Rez" },
+	inn = { setting = "TravelInn", atlases = { "Crosshair_innkeeper_32" }, size = 18, fixed = true, file = "Interface\\Minimap\\Tracking\\Innkeeper" },
 }
 local FACTION_ATLAS = { A = "Alliance", H = "Horde", N = "Neutral" }
-local KIND_ORDER = { "flight", "dungeon", "raid", "transport", "rare" }
+local KIND_ORDER = { "flight", "dungeon", "raid", "transport", "spirit", "inn", "rare" }
 
 local CAPTURE_KINDS = { boat = "transport", zeppelin = "transport", tram = "transport", portal = "transport", dungeon = "dungeon", raid = "raid" }
 
@@ -74,6 +84,10 @@ local function KindLabel(kind)
 		return L["Raid Entrances"]
 	elseif kind == "rare" then
 		return L["Rares Seen"]
+	elseif kind == "spirit" then
+		return L["Spirit Healers"]
+	elseif kind == "inn" then
+		return L["Innkeepers"]
 	end
 	return L["Boats and Zeppelins"]
 end
@@ -369,6 +383,81 @@ local function IsContinent(mapID)
 	return info and Enum.UIMapType and info.mapType == Enum.UIMapType.Continent
 end
 
+-- ---------------------------------------------------------------------------
+-- Spirit healers beyond the data
+-- ---------------------------------------------------------------------------
+
+-- Closer than this on the map is the same graveyard.
+local SAME_SPOT = 0.02
+
+local function LearnedSpirits(mapID)
+	local all = _G.KkthnxUIDB and _G.KkthnxUIDB.spiritHealers
+	return all and all[mapID] or {}
+end
+
+-- Whether a spirit healer at x, y is already shown from the data (and, unless
+-- dataOnly, from what you have learned).
+local function KnownSpirit(mapID, x, y, dataOnly)
+	local function near(px, py)
+		return math.abs(px - x) < SAME_SPOT and math.abs(py - y) < SAME_SPOT
+	end
+	for _, entry in ipairs(Module.ServiceData and Module.ServiceData[mapID] or {}) do
+		if entry[3] == "spirit" and near(entry[1], entry[2]) then
+			return true
+		end
+	end
+	if not dataOnly then
+		for _, spot in ipairs(LearnedSpirits(mapID)) do
+			if near(spot[1], spot[2]) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- The game's own graveyard list for a map. On retail that is the graveyards
+-- you may pick while dead; whether Forever fills it is not known yet, so an
+-- empty list is the normal case.
+local function GameGraveyards(mapID)
+	local get = C_DeathInfo and C_DeathInfo.GetGraveyardsForMap
+	local list = get and get(mapID)
+	local spots = {}
+	for _, info in ipairs(list or {}) do
+		local position = info.position
+		if position and position.GetXY then
+			local x, y = position:GetXY()
+			if x and y and x > 0 and y > 0 then
+				spots[#spots + 1] = { x, y, info.name }
+			end
+		end
+	end
+	return spots
+end
+
+-- CONFIRM_XP_LOSS: you have just asked a spirit healer to resurrect you, so
+-- you stand beside one. Kept for the account, one entry per graveyard.
+local function LearnSpirit()
+	local mapID = C_Map.GetBestMapForUnit("player")
+	local pos = mapID and C_Map.GetPlayerMapPosition(mapID, "player")
+	if not pos then
+		return
+	end
+	local x, y = pos:GetXY()
+	if not (x and y and x > 0 and y > 0) or KnownSpirit(mapID, x, y) then
+		return
+	end
+	local db = _G.KkthnxUIDB
+	if not db then
+		return
+	end
+	db.spiritHealers = db.spiritHealers or {}
+	local list = db.spiritHealers[mapID] or {}
+	db.spiritHealers[mapID] = list
+	list[#list + 1] = { math.floor(x * 10000 + 0.5) / 10000, math.floor(y * 10000 + 0.5) / 10000 }
+end
+Module.LearnSpiritHealer = LearnSpirit
+
 local function Refresh()
 	if not holder then
 		return
@@ -406,6 +495,29 @@ local function Refresh()
 		if Enabled(kind) and (not sided or entry[5] == "N" or entry[5] == faction) then
 			local instanceID = (kind == "dungeon" or kind == "raid") and entry[4] or nil
 			Place(mapID, entry[1], entry[2], kind, PinName(entry), sided and entry[5] or nil, nil, instanceID)
+		end
+	end
+
+	-- Spirit healers for everyone, innkeepers of your faction and neutral ones.
+	local zone = not IsContinent(mapID)
+	local services = zone and Module.ServiceData and Module.ServiceData[mapID]
+	for _, entry in ipairs(services or {}) do
+		local kind, side = entry[3], entry[5]
+		if Enabled(kind) and (kind ~= "inn" or side == "N" or side == faction) then
+			Place(mapID, entry[1], entry[2], kind, entry[6], kind == "inn" and side or nil)
+		end
+	end
+	if zone and Enabled("spirit") then
+		local spiritName = L["Spirit Healer"]
+		for _, spot in ipairs(LearnedSpirits(mapID)) do
+			if not KnownSpirit(mapID, spot[1], spot[2], true) then
+				Place(mapID, spot[1], spot[2], "spirit", spiritName, nil)
+			end
+		end
+		for _, spot in ipairs(GameGraveyards(mapID)) do
+			if not KnownSpirit(mapID, spot[1], spot[2]) then
+				Place(mapID, spot[1], spot[2], "spirit", spot[3] or spiritName, nil)
+			end
 		end
 	end
 
@@ -546,6 +658,7 @@ function Module:SetupTravelPins()
 	hooksecurefunc(map, "OnMapChanged", Refresh)
 	hooksecurefunc(map, "OnCanvasScaleChanged", Rescale)
 	map:HookScript("OnShow", Refresh)
+	self:RegisterEvent("CONFIRM_XP_LOSS", LearnSpirit)
 	AddFilterMenu()
 	Refresh()
 end

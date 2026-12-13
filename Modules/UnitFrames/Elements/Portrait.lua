@@ -5,7 +5,8 @@
 		The detached portrait box. It sits beside the unit and spans the whole
 		frame height (health, gap, power), squared by the spawn pass.
 
-		Three styles: a 3D model, the flat 2D face texture, or a class icon.
+		Four styles: a 3D model, the flat 2D face texture, the game's class icon,
+		or the painted class icon from Media/Textures/ClassIcons.tga.
 
 		Portrait Position Overlay puts the 3D model on the health bar instead,
 		faded, so the frame loses the box. Only the model goes over the bar. A
@@ -19,6 +20,30 @@ local Module = K:GetModule("UnitFrames")
 local Build = Module.Build
 
 local CreateFrame = CreateFrame
+local UnitClass = UnitClass
+local IsSecret = K.IsSecret
+local math_floor = math.floor
+
+-- The painted class icons: a 3 x 3 grid of 64 pixel icons on a 256 sheet,
+-- alphabetical, made by Tools/class-icons.py. They are stored at about the size
+-- a portrait is drawn, because UI textures get no mipmaps and a big icon
+-- shrunk on screen turns jagged (128 was tried and looked rougher). Each square stops half a texel
+-- short of its cell edge, so filtering never picks up the next icon.
+local CLASS_ART_FILE = K.MediaFolder .. "Textures\\ClassIcons.tga"
+local CLASS_ART = {}
+do
+	local order = { "DRUID", "HUNTER", "MAGE", "PALADIN", "PRIEST", "ROGUE", "SHAMAN", "WARLOCK", "WARRIOR" }
+	local cell, sheet, half = 64, 256, 0.5
+	for i = 1, #order do
+		local col, row = (i - 1) % 3, math_floor((i - 1) / 3)
+		CLASS_ART[order[i]] = {
+			(col * cell + half) / sheet,
+			((col + 1) * cell - half) / sheet,
+			(row * cell + half) / sheet,
+			((row + 1) * cell - half) / sheet,
+		}
+	end
+end
 
 -- SetPortraitTexture resets texcoords on every update, so the crop that trims
 -- the transparent frame baked into the face art has to be reapplied afterwards.
@@ -28,6 +53,25 @@ local function CropPortrait(element)
 		return
 	end
 	element:SetTexCoord(0.15, 0.85, 0.15, 0.85)
+end
+
+-- The painted style runs oUF's class icon path, then swaps the game's class
+-- atlas for the painted one. oUF only sets the texture when the unit changes,
+-- so that is when the swap happens too. A class the sheet has no icon for keeps
+-- the game's, and a unit with no class keeps its face, cropped as usual.
+local function PaintClassIcon(element, unit, hasStateChanged)
+	if hasStateChanged then
+		local _, class = UnitClass(unit)
+		local coords = class and not IsSecret(class) and CLASS_ART[class]
+		element.__kkuiClassArt = coords and true or false
+		if coords then
+			element:SetTexture(CLASS_ART_FILE)
+			element:SetTexCoord(coords[1], coords[2], coords[3], coords[4])
+		end
+	end
+	if not element.__kkuiClassArt then
+		CropPortrait(element)
+	end
 end
 
 -- The faded model on the health bar. A model is a frame, so it draws over the
@@ -143,8 +187,8 @@ function Build.Portrait(self, side, width, style)
 		portrait = holder:CreateTexture(nil, "ARTWORK")
 		portrait:SetPoint("TOPLEFT", holder, "TOPLEFT", 1, -1)
 		portrait:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -1, 1)
-		portrait.showClass = style == "Class"
-		portrait.PostUpdate = CropPortrait
+		portrait.showClass = style == "Class" or style == "ClassArt"
+		portrait.PostUpdate = style == "ClassArt" and PaintClassIcon or CropPortrait
 		K.CreateBorder(holder)
 	end
 

@@ -33,6 +33,9 @@ local UnitLevel = UnitLevel
 local GetInventoryItemLink = GetInventoryItemLink
 local GetMaxLevelForPlayerExpansion = GetMaxLevelForPlayerExpansion
 local IsSecret = K.IsSecret
+
+-- Gems still loading, per slot button (weak), so a slot waits once per gem.
+local gemWaits = setmetatable({}, { __mode = "k" })
 local ipairs = ipairs
 local C_TooltipInfo = _G.C_TooltipInfo
 
@@ -294,12 +297,23 @@ function Module.UpdateGear(slot, unit, id, link)
 				-- The gem is not cached yet. Show a placeholder and refresh the
 				-- slot once its data arrives, as Blizzard's socket display does.
 				frame.icon:SetTexture(MISSING_ICON)
-				Item:CreateFromItemID(gemID):ContinueOnItemLoad(function()
-					-- The slot may show another item or another player by now.
-					if GetInventoryItemLink(unit, id) == link then
-						Module.UpdateGear(slot, unit, id, link)
-					end
-				end)
+				-- One wait per slot and gem, however often the slot redraws meanwhile.
+				local waits = gemWaits[slot]
+				if not waits then
+					waits = {}
+					gemWaits[slot] = waits
+				end
+				if not waits[gemID] then
+					waits[gemID] = true
+					Item:CreateFromItemID(gemID):ContinueOnItemLoad(function()
+						waits[gemID] = nil
+						-- The slot may show another item or another player by now.
+						local now = GetInventoryItemLink(unit, id)
+						if now and not IsSecret(now) and now == link then
+							Module.UpdateGear(slot, unit, id, link)
+						end
+					end)
+				end
 			end
 		else
 			frame.icon:SetAtlas(EMPTY_SOCKET_ATLAS)

@@ -611,7 +611,16 @@ function Module:ToggleCalibration()
 	local frame = Module.calFrame or CreateFrame("Frame")
 	Module.calFrame = frame
 	cal = { mode = mode, rows = BuildRows(kind, mode == "solo"), samples = 0, frame = frame }
-	frame:SetScript("OnUpdate", mode == "party" and PartyTick or SoloTick)
+	-- About 20 samples a second is plenty, and keeps a high frame rate from
+	-- asking every probe every frame.
+	local tick, elapsed = mode == "party" and PartyTick or SoloTick, 0
+	frame:SetScript("OnUpdate", function(self, delta)
+		elapsed = elapsed + delta
+		if elapsed >= 0.05 then
+			tick(self, elapsed)
+			elapsed = 0
+		end
+	end)
 	if mode == "party" then
 		K.Print(L["Range calibration on. Walk slowly away from your target and back a few times, then type /kk rangecal again."])
 	else

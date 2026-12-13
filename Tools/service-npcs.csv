@@ -1,0 +1,160 @@
+# kind;npcID;name;zone;x;y;faction  (x, y as 0-100 map coordinates)
+# Built into Modules/WorldMap/ServiceData.lua by: python Tools/service-pins.py 1.60.1.71346
+# Positions are thott.bot's community data (seen on Forever, 2026-12-12); the game files hold no NPCs.
+# Spirit healers: thott.bot's Forever spots first, then every spawn of npc 6491 from Wowhead
+# Classic's map data (2026-12-13; spawns closer than 1.5 merged, any near a thott.bot spot dropped).
+# That is Classic Era, so Forever's new or moved graveyards are missing; the map learns those
+# when you resurrect at one (TravelPins.lua).
+# Innkeeper faction: thott.bot's where it names one, else the side of the town's flight
+# master. Neutral towns (Booty Bay, Gadgetzan, Ratchet, Everlook, Light's Hope, Cenarion
+# Hold, Summit of Eternity, Powderfuse Port) and innkeepers of unknown side are N.
+spirit;278875;Spirit Healer;Elwynn Forest;39.4;60.5;N
+spirit;6491;Spirit Healer;Eastern Plaguelands;32.4;59.4;N
+spirit;6491;Spirit Healer;Eastern Plaguelands;33.6;80.6;N
+spirit;6491;Spirit Healer;Durotar;44.2;69.4;N
+spirit;6491;Spirit Healer;Durotar;47.4;17.9;N
+spirit;6491;Spirit Healer;Tirisfal Glades;30.8;64.9;N
+spirit;6491;Spirit Healer;Tirisfal Glades;56.2;49.4;N
+spirit;6491;Spirit Healer;Dun Morogh;29.4;69.8;N
+spirit;6491;Spirit Healer;Dun Morogh;47;55;N
+spirit;6491;Spirit Healer;Dun Morogh;54.2;39;N
+spirit;6491;Spirit Healer;Badlands;8.2;55.4;N
+spirit;6491;Spirit Healer;Badlands;56.8;24.4;N
+spirit;6491;Spirit Healer;Blasted Lands;51;12.2;N
+spirit;6491;Spirit Healer;Swamp of Sorrows;50.2;62.2;N
+spirit;6491;Spirit Healer;Duskwood;20;49.4;N
+spirit;6491;Spirit Healer;Duskwood;44.8;67.2;N
+spirit;6491;Spirit Healer;Duskwood;47.8;45.6;N
+spirit;6491;Spirit Healer;Duskwood;75;59;N
+spirit;6491;Spirit Healer;Wetlands;11.4;43.4;N
+spirit;6491;Spirit Healer;Wetlands;49.4;41.4;N
+spirit;6491;Spirit Healer;Elwynn Forest;49.4;43.4;N
+spirit;6491;Spirit Healer;Elwynn Forest;83.4;69.4;N
+spirit;6491;Spirit Healer;Durotar;53.4;44.4;N
+spirit;6491;Spirit Healer;Durotar;57.4;73.2;N
+spirit;6491;Spirit Healer;Dustwallow Marsh;39.6;30.8;N
+spirit;6491;Spirit Healer;Dustwallow Marsh;63.4;43;N
+spirit;6491;Spirit Healer;Azshara;14.4;78.4;N
+spirit;6491;Spirit Healer;Azshara;54.2;71.4;N
+spirit;6491;Spirit Healer;Azshara;70.4;15.6;N
+spirit;6491;Spirit Healer;The Barrens;45.2;61;N
+spirit;6491;Spirit Healer;The Barrens;50.6;32.6;N
+spirit;6491;Spirit Healer;The Barrens;60.2;39.8;N
+spirit;6491;Spirit Healer;Western Plaguelands;45.4;85.4;N
+spirit;6491;Spirit Healer;Western Plaguelands;65.4;74.8;N
+spirit;6491;Spirit Healer;Stranglethorn Vale;30;73;N
+spirit;6491;Spirit Healer;Stranglethorn Vale;38.4;8.8;N
+spirit;6491;Spirit Healer;Loch Modan;32.4;46.4;N
+spirit;6491;Spirit Healer;Westfall;51.4;49.8;N
+spirit;6491;Spirit Healer;Deadwind Pass;40;75;N
+spirit;6491;Spirit Healer;Redridge Mountains;20.8;56.4;N
+spirit;6491;Spirit Healer;Arathi Highlands;48.6;55.6;N
+spirit;6491;Spirit Healer;Burning Steppes;63.2;23.4;N
+spirit;6491;Spirit Healer;The Hinterlands;16.8;44.4;N
+spirit;6491;Spirit Healer;The Hinterlands;60.4;38.8;N
+spirit;6491;Spirit Healer;The Hinterlands;62;26.8;N
+spirit;6491;Spirit Healer;The Hinterlands;72.6;68;N
+spirit;6491;Spirit Healer;Searing Gorge;35.4;22.4;N
+spirit;6491;Spirit Healer;Tirisfal Glades;79;40.8;N
+spirit;6491;Spirit Healer;Tirisfal Glades;82;69.4;N
+spirit;6491;Spirit Healer;Silverpine Forest;44.2;41.4;N
+spirit;6491;Spirit Healer;Eastern Plaguelands;38.2;70.4;N
+spirit;6491;Spirit Healer;Eastern Plaguelands;39;92.4;N
+spirit;6491;Spirit Healer;Eastern Plaguelands;47.2;44.2;N
+spirit;6491;Spirit Healer;Eastern Plaguelands;80;64.4;N
+spirit;6491;Spirit Healer;Eastern Plaguelands;96.4;91.4;N
+spirit;6491;Spirit Healer;Teldrassil;56.2;63.2;N
+spirit;6491;Spirit Healer;Teldrassil;58.6;42.4;N
+spirit;6491;Spirit Healer;Darkshore;41.8;36.4;N
+spirit;6491;Spirit Healer;Darkshore;43.4;92.4;N
+spirit;6491;Spirit Healer;Mulgore;42.6;78;N
+spirit;6491;Spirit Healer;Mulgore;46.4;55.4;N
+spirit;6491;Spirit Healer;Hillsbrad Foothills;51.4;52.6;N
+spirit;6491;Spirit Healer;Hillsbrad Foothills;63.4;19.4;N
+spirit;6491;Spirit Healer;Ashenvale;17.8;11;N
+spirit;6491;Spirit Healer;Ashenvale;22.2;28.2;N
+spirit;6491;Spirit Healer;Ashenvale;40.2;53;N
+spirit;6491;Spirit Healer;Ashenvale;51.4;63.2;N
+spirit;6491;Spirit Healer;Ashenvale;80.6;58;N
+spirit;6491;Spirit Healer;Ashenvale;84.2;56.8;N
+spirit;6491;Spirit Healer;Ashenvale;93.2;42.2;N
+spirit;6491;Spirit Healer;Feralas;31.4;48;N
+spirit;6491;Spirit Healer;Feralas;44;7.4;N
+spirit;6491;Spirit Healer;Feralas;50.4;13.4;N
+spirit;6491;Spirit Healer;Feralas;54.8;47.4;N
+spirit;6491;Spirit Healer;Feralas;73;44.8;N
+spirit;6491;Spirit Healer;Felwood;49.4;30.6;N
+spirit;6491;Spirit Healer;Felwood;56.2;86.6;N
+spirit;6491;Spirit Healer;Thousand Needles;30.4;23.4;N
+spirit;6491;Spirit Healer;Thousand Needles;69;53.4;N
+spirit;6491;Spirit Healer;Desolace;50.2;62.8;N
+spirit;6491;Spirit Healer;Stonetalon Mountains;57.4;62;N
+spirit;6491;Spirit Healer;Tanaris;54;28.6;N
+spirit;6491;Spirit Healer;Un'Goro Crater;80;49.8;N
+spirit;6491;Spirit Healer;Moonglade;62;69.4;N
+spirit;6491;Spirit Healer;Winterspring;61.2;34.8;N
+spirit;6491;Spirit Healer;Silithus;28;87.4;N
+spirit;6491;Spirit Healer;Silithus;47;38.4;N
+spirit;6491;Spirit Healer;Silithus;80.6;19.8;N
+spirit;6491;Spirit Healer;Undercity;67.4;14.2;N
+spirit;6491;Spirit Healer;Thunder Bluff;56.4;17.4;N
+spirit;6491;Spirit Healer;Thunder Bluff;56.6;19;N
+spirit;6491;Spirit Healer;Darnassus;76.8;27.6;N
+spirit;6491;Spirit Healer;Darnassus;77.6;26;N
+inn;295;Innkeeper Farley;Elwynn Forest;43.8;65.8;A
+inn;1247;Innkeeper Belm;Dun Morogh;47.4;52.5;A
+inn;1464;Innkeeper Helbrek;Wetlands;10.7;61.0;A
+inn;2352;Innkeeper Anderson;Hillsbrad Foothills;51.2;58.9;A
+inn;2388;Innkeeper Shay;Hillsbrad Foothills;62.8;19.0;H
+inn;3934;Innkeeper Boorand Plainswind;The Barrens;52.0;29.9;H
+inn;5111;Innkeeper Firebrew;Ironforge;18.1;51.5;A
+inn;5688;Innkeeper Renee;Tirisfal Glades;61.7;52.0;H
+inn;5814;Innkeeper Thulbek;Stranglethorn Vale;31.5;29.8;H
+inn;6272;Innkeeper Janene;Dustwallow Marsh;66.6;45.2;A
+inn;6727;Innkeeper Brianna;Redridge Mountains;21.9;44.8;A
+inn;6734;Innkeeper Hearthstove;Loch Modan;35.5;48.4;A
+inn;6735;Innkeeper Saelienne;Darnassus;67.4;15.7;A
+inn;6736;Innkeeper Keldamyr;Teldrassil;55.6;59.8;A
+inn;6737;Innkeeper Shaussiy;Darkshore;37.0;44.1;A
+inn;6738;Innkeeper Kimlya;Ashenvale;37.0;49.2;A
+inn;6739;Innkeeper Bates;Silverpine Forest;43.2;41.3;H
+inn;6740;Innkeeper Allison;Stormwind City;60.4;75.3;A
+inn;6741;Innkeeper Norman;Undercity;67.7;37.9;H
+inn;6746;Innkeeper Pala;Thunder Bluff;45.8;64.7;H
+inn;6747;Innkeeper Kauth;Mulgore;45.9;64.2;H
+inn;6790;Innkeeper Trelayne;Duskwood;73.9;44.4;A
+inn;6791;Innkeeper Wiley;The Barrens;62.0;39.4;N
+inn;6807;Innkeeper Skindle;Stranglethorn Vale;27.0;77.3;N
+inn;6928;Innkeeper Grosk;Durotar;51.5;41.6;H
+inn;6929;Innkeeper Gryshka;Orgrimmar;54.1;68.4;H
+inn;6930;Innkeeper Karakul;Swamp of Sorrows;45.2;56.7;H
+inn;7714;Innkeeper Byula;The Barrens;45.6;59.0;H
+inn;7731;Innkeeper Jayka;Stonetalon Mountains;47.5;62.1;H
+inn;7733;Innkeeper Fizzgrimble;Tanaris;52.5;27.9;N
+inn;7736;Innkeeper Shyria;Feralas;31.0;43.5;A
+inn;7737;Innkeeper Greul;Feralas;74.8;45.2;H
+inn;7744;Innkeeper Thulfram;The Hinterlands;14.2;41.6;A
+inn;8931;Innkeeper Heather;Westfall;52.9;53.7;A
+inn;9356;Innkeeper Shul'kar;Badlands;2.8;45.9;H
+inn;9501;Innkeeper Adegwa;Arathi Highlands;73.8;32.5;H
+inn;11103;Innkeeper Lyshaerya;Desolace;66.3;6.5;A
+inn;11106;Innkeeper Sikewa;Desolace;24.1;68.2;H
+inn;11116;Innkeeper Abeqwa;Thousand Needles;46.1;51.5;H
+inn;11118;Innkeeper Vizzie;Winterspring;61.4;38.8;N
+inn;12196;Innkeeper Kaylisk;Ashenvale;74.0;60.6;H
+inn;14731;Lard;The Hinterlands;78.1;81.4;H
+inn;15174;Calandrath;Silithus;51.9;39.2;N
+inn;16256;Jessica Chambers;Eastern Plaguelands;71.8;48.5;N
+inn;16458;Innkeeper Faralia;Stonetalon Mountains;35.8;5.7;A
+inn;28687;Amisi Azuregaze;Alterac Mountains;18.2;66.6;N
+inn;32413;Isirami Fairwind;Alterac Mountains;12.1;66.4;N
+inn;240482;Berdun Cliffbrew;Azshara;12.6;77.4;A
+inn;243815;Sebelia;Mount Hyjal;70.9;51.5;N
+inn;244512;Ortak Lomgok;Mount Hyjal;12.9;52.9;H
+inn;252691;Adarien;Shen'dralas;42.4;69.7;N
+inn;254089;Coriella Calmbreeze;Zephras Isle;43.0;43.2;N
+inn;255894;Innkeeper Zizplink;Riverglades;78.8;54.0;N
+inn;255940;Donaal Downbreeze;Zephras Isle;62.2;72.6;N
+inn;256675;Innkeeper Toka;Riverglades;58.0;45.1;H
+inn;257595;Barracks Master Harlan;Riverglades;64.6;84.1;A
+inn;258380;Caitir Flinthew;Mount Hyjal;15.7;50.5;N

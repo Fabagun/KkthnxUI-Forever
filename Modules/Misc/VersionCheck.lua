@@ -193,7 +193,7 @@ local function Notify(version, parsed)
 		return
 	end
 	announced = parsed
-	K.Print(L["A newer KkthnxUI is out, %s. You have %s. Get it from CurseForge or GitHub."], version, K.Version)
+	K.Print(L["A newer KkthnxUI Forever is out, %s. You have %s. Get it from CurseForge or GitHub."], version, K.Version)
 end
 
 function Module:CHAT_MSG_ADDON(_, prefix, text, channel)

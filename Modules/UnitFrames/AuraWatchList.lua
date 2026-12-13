@@ -16,10 +16,12 @@
 
 		Forever runs classic era spells, each rank with its own ID. An entry
 		names any one rank and the element matches every rank by the spell's
-		name, so a higher rank lights the same corner. Every ID here was checked
-		to exist on the Forever client on 2026-11-16. That dropped the later
-		expansion heals (Lifebloom, Wild Growth, Prayer of Mending, Atonement,
-		Riptide, the Beacons) the client does not have.
+		name, so a higher rank lights the same corner. Every ID here is a spell
+		the class learns in the Forever 1.60.1.71346 data (SkillLineAbility),
+		checked 2026-12-13. Forever's own 31-point healing talents are in:
+		Riptide, Wild Growth, Prayer of Mending and Light's Vigil. Earth Shield
+		is out, no class learns it on Forever. Lifebloom, Atonement and the
+		Beacons are not in the game.
 -----------------------------------------------------------------------------]]
 
 local K = KkthnxUI[1]
@@ -37,21 +39,24 @@ K.AuraWatchList = {
 		[8936] = { corner = "TOPRIGHT", color = GOLD, mine = true }, -- Regrowth
 		[2893] = { corner = "BOTTOMLEFT", color = TEAL, mine = true }, -- Abolish Poison
 		[29166] = { corner = "BOTTOMRIGHT", color = BLUE }, -- Innervate
+		[1238214] = { corner = "CENTER", color = PINK, mine = true }, -- Wild Growth
 	},
 	PRIEST = {
 		[139] = { corner = "TOPLEFT", color = GREEN, mine = true }, -- Renew
 		[17] = { corner = "TOPRIGHT", color = GOLD }, -- Power Word: Shield, any priest's
 		[6346] = { corner = "BOTTOMLEFT", color = BLUE }, -- Fear Ward
 		[6788] = { corner = "BOTTOMRIGHT", color = PINK, debuff = true }, -- Weakened Soul, no shield yet
+		[1240826] = { corner = "CENTER", color = TEAL, mine = true }, -- Prayer of Mending
 	},
 	SHAMAN = {
-		[974] = { corner = "TOPLEFT", color = GOLD, mine = true }, -- Earth Shield
+		[1239242] = { corner = "TOPLEFT", color = GREEN, mine = true }, -- Riptide
 		[16177] = { corner = "TOPRIGHT", color = TEAL, mine = true }, -- Ancestral Fortitude
 	},
 	PALADIN = {
 		[1022] = { corner = "TOPLEFT", color = GOLD }, -- Blessing of Protection
 		[1044] = { corner = "TOPRIGHT", color = TEAL }, -- Blessing of Freedom
 		[6940] = { corner = "BOTTOMLEFT", color = PINK, mine = true }, -- Blessing of Sacrifice
+		[1310911] = { corner = "BOTTOMRIGHT", color = GREEN, mine = true }, -- Light's Vigil
 	},
 	MAGE = {
 		[1008] = { corner = "TOPLEFT", color = BLUE, mine = true }, -- Amplify Magic

@@ -201,7 +201,7 @@ check(Facts.FormatSession(3900, 0) == "You have been logged in for 1h 5m this se
 check(Facts.FormatSession(3900, 600) == "You have been logged in for 1h 5m this session, 10m of it away.", "session with time away")
 
 check(Facts.FormatLevelProgress(60, 0, 1, 60) == nil, "at the cap there is no level progress")
-check(Facts.FormatLevelProgress(30, 5000, 20000, 60) == "You are 25% of the way through level 30, 15.0k experience to go. 30 levels left until 60.", "level progress with levels to go")
+check(Facts.FormatLevelProgress(30, 5000, 20000, 60) == "You are 25% of the way through level 30, 15k experience to go. 30 levels left until 60.", "level progress with levels to go")
 check(Facts.FormatLevelProgress(59, 100, 200, 60) == "You are 50% of the way through level 59, 100 experience to go.", "one level left says no count")
 check(Facts.FormatLevelProgress(30, 5, 0, 60) == nil, "a zero maximum says nothing")
 
@@ -263,7 +263,7 @@ env.GetProfessionInfo = function(index)
 	return "Fishing", nil, 75, 75
 end
 check(byKey.zone.read() == "Westfall is meant for levels 10 to 20.", "zone reader")
-check(byKey.level.read() == "You are 25% of the way through level 20, 3.0k experience to go. 40 levels left until 60.", "level reader")
+check(byKey.level.read() == "You are 25% of the way through level 20, 3k experience to go. 40 levels left until 60.", "level reader")
 check(byKey.rested.read() == "Your rested bonus covers 50% of this level.", "rested reader")
 check(byKey.money.read() == "You are carrying 5g.", "money reader")
 check(byKey.session.read({ online = 120, away = 0 }) == "You have been logged in for 2m this session.", "session reader")

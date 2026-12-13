@@ -197,6 +197,7 @@ function Module:OnEnable()
 
 	-- Bind keys to our buttons and keep them in sync with binding changes.
 	self:ReassignBindings()
+	self.bindingsReady = true
 	self:RegisterEvent("UPDATE_BINDINGS", "ReassignBindings")
 
 	K.RefreshBorderColors()

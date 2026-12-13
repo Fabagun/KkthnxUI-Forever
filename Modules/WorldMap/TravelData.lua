@@ -37,6 +37,9 @@ Module.TravelData = {
 		{ 0.6312, 0.3711, "flight", 80, "N", "Ratchet, The Barrens" },
 		{ 0.6376, 0.3876, "transport", 0, "N", "Ratchet, boat to Booty Bay" },
 	},
+	[1416] = { -- Alterac Mountains
+		{ 0.0871, 0.594, "dungeon", 2959, "N", "City of Dalaran" },
+	},
 	[1417] = { -- Arathi Highlands
 		{ 0.4579, 0.4613, "flight", 16, "A", "Refuge Pointe, Arathi" },
 		{ 0.7306, 0.3262, "flight", 17, "H", "Hammerfall, Arathi" },

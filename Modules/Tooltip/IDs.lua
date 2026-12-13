@@ -104,7 +104,8 @@ function Module:SetupIDs()
 				return
 			end
 			local aura = K.GetAuraData(unit, index, filter)
-			if aura and aura.spellId then
+			-- A secret aura record cannot be read at all, so test it first.
+			if aura and not IsSecret(aura) and aura.spellId then
 				AddID(tt, "Spell ID", aura.spellId, true)
 			end
 		end)
